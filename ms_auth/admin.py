@@ -3,7 +3,7 @@ from django.contrib import admin
 # Register your models here.
 from .models import Usuario 
 from django.contrib.auth.admin import UserAdmin
-from .models import Usuario, Rol
+from .models import Usuario, Rol 
 
 
 admin.site.register(Rol)

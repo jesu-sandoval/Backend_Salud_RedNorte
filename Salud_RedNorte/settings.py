@@ -39,7 +39,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'ms_auth',
     'rest_framework',
-    'drf_spectacular'
+    'drf_spectacular',
+    'ms_ficha',
 ]
 
 MIDDLEWARE = [
