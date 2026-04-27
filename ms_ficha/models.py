@@ -59,8 +59,15 @@ class EnfermedadCie10(models.Model):
  
 
 class LogAccesoFicha(models.Model):
+    ACCIONES = [
+        ('VER', 'Visualización'),
+        ('CREAR', 'Creación'),
+        ('EDITAR', 'Modificación'),
+        ('ELIMINAR', 'Eliminación'),
+    ]
     usuario_id = models.IntegerField()
+    accion = models.CharField(max_length=10, choices=ACCIONES, default='VER') 
     ficha = models.ForeignKey(FichaMedica, on_delete=models.CASCADE)
     fecha_hora_acceso = models.DateTimeField(auto_now_add=True)
     def __str__(self):
-        return f"Acceso de {self.usuario_id} a Ficha {self.ficha.id} el {self.fecha_hora_acceso}"
+        return f"{self.accion} - Usuario {self.usuario_id} a Ficha {self.ficha.id}"

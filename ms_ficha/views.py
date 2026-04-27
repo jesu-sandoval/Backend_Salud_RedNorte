@@ -19,13 +19,33 @@ class FichaViewSet(viewsets.ModelViewSet):
     serializer_class = FichaMedicaSerializer
 
     def retrieve(self, request, *args, **kwargs):
+        #cuando ve 
         instance = self.get_object()
         LogAccesoFicha.objects.create(
             usuario_id=request.user.id,
             ficha=instance
         )
-        
         return super().retrieve(request, *args, **kwargs)
+    
+
+    def perform_create(self, serializer):
+        #cuando se guarda 
+        instance = serializer.save()
+        LogAccesoFicha.objects.create(usuario_id=self.request.user.id, ficha=instance, accion='CREAR')
+
+    def perform_update(self, serializer):
+        #cuando se edita
+        instance = serializer.save()
+        LogAccesoFicha.objects.create(usuario_id=self.request.user.id, ficha=instance, accion='EDITAR')
+
+    def perform_delete(self, serializer):
+        #cuando se edita
+        instance = serializer.save()
+        LogAccesoFicha.objects.create(usuario_id=self.request.user.id, ficha=instance, accion='ELIMINAR')
+
+
+
+
 
     def get_permissions(self):
         if self.action == 'list':
