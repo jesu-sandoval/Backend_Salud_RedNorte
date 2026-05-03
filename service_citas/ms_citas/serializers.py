@@ -1,7 +1,62 @@
 from rest_framework import serializers
-from .models import Cita
+from .models import (
+    Sucursal, Especialidad, PersonalClinico, PersonalEspecialidad,
+    ProcedimientoTipo, Horario, Cita, ListaEspera, OfertaListaEspera, Pago
+)
+
+class SucursalSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Sucursal
+        fields = '__all__'
+
+class EspecialidadSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Especialidad
+        fields = '__all__'
+
+class PersonalClinicoSerializer(serializers.ModelSerializer):
+    sucursal_nombre = serializers.ReadOnlyField(source='sucursal.nombre')
+    
+    class Meta:
+        model = PersonalClinico
+        fields = '__all__'
+
+class PersonalEspecialidadSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PersonalEspecialidad
+        fields = '__all__'
+
+class ProcedimientoTipoSerializer(serializers.ModelSerializer):
+    especialidad_nombre = serializers.ReadOnlyField(source='especialidad.nombre')
+    
+    class Meta:
+        model = ProcedimientoTipo
+        fields = '__all__'
+
+class HorarioSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Horario
+        fields = '__all__'
 
 class CitaSerializer(serializers.ModelSerializer):
+    sucursal_nombre = serializers.ReadOnlyField(source='sucursal.nombre')
+    procedimiento_nombre = serializers.ReadOnlyField(source='procedimiento_tipo.nombre')
+    
     class Meta:
         model = Cita
+        fields = '__all__'
+
+class ListaEsperaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ListaEspera
+        fields = '__all__'
+
+class OfertaListaEsperaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OfertaListaEspera
+        fields = '__all__'
+
+class PagoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Pago
         fields = '__all__'

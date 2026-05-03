@@ -1,26 +1,29 @@
 from django.contrib import admin
-from .models import FichaMedica, Alergia, EnfermedadCie10, LogAccesoFicha
-from .models import FichaMedica
+from .models import Sucursal, Especialidad, PersonalClinico, ProcedimientoTipo, Horario, Cita, ListaEspera, OfertaListaEspera, Pago
 
-# Register your models here.
-@admin.register(FichaMedica)
-class FichaMedicaAdmin(admin.ModelAdmin):  
-    filter_horizontal = ('enfermedades', 'alergias')
-    search_fields = ('usuario_id',)
+@admin.register(Sucursal)
+class SucursalAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'direccion')
 
+@admin.register(Especialidad)
+class EspecialidadAdmin(admin.ModelAdmin):
+    list_display = ('nombre',)
 
+@admin.register(PersonalClinico)
+class PersonalClinicoAdmin(admin.ModelAdmin):
+    list_display = ('usuario_id', 'registro_profesional', 'sucursal', 'activo')
 
-@admin.register(Alergia)
-class AlergiaAdmin(admin.ModelAdmin): 
-    list_display = ('tipo', 'descripcion') 
-    list_filter = ('tipo',)
+@admin.register(Cita)
+class CitaAdmin(admin.ModelAdmin):
+    list_display = ('id', 'paciente_id', 'sucursal', 'personal', 'fecha_cita', 'hora_cita', 'estado')
+    list_filter = ('estado', 'fecha_cita')
 
-@admin.register(EnfermedadCie10)
-class EnfermedadAdmin(admin.ModelAdmin):
-    list_display = ('codigo', 'descripcion', 'nivel_riesgo') 
-    search_fields = ('codigo', 'descripcion')
+@admin.register(ListaEspera)
+class ListaEsperaAdmin(admin.ModelAdmin):
+    list_display = ('id', 'paciente_id', 'especialidad', 'prioridad', 'estado')
+    list_filter = ('estado', 'especialidad')
 
-@admin.register(LogAccesoFicha)
-class LogAdmin(admin.ModelAdmin):
-    list_display = ('usuario_id', 'ficha', 'fecha_hora_acceso') 
-    readonly_fields = ('usuario_id', 'ficha', 'fecha_hora_acceso')
+admin.site.register(ProcedimientoTipo)
+admin.site.register(Horario)
+admin.site.register(OfertaListaEspera)
+admin.site.register(Pago)
