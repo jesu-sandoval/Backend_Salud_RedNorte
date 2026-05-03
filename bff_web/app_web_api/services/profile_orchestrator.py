@@ -1,14 +1,15 @@
 import asyncio
-from ..cliente import auth_client, ficha_client
+from ..cliente import auth_client, ficha_client, citas_client
 
 async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
  
-    #lanzamos ambas tareas simultaneamente 
+    #lanzamos las TRES tareas simultaneamente 
     auth_task = auth_client.get_user_data(usuario_id, token)
     ficha_task = ficha_client.get_ficha_data(usuario_id, token)
+    citas_task = citas_client.get_citas_paciente(usuario_id, token)
 
-    #esperamos los resultados de ambas
-    user_data, ficha_data = await asyncio.gather(auth_task, ficha_task)
+    #esperamos los resultados de todas
+    user_data, ficha_data, citas_data = await asyncio.gather(auth_task, ficha_task, citas_task)
 
     #si alguno falla, manejamos la respuesta elegante 
     if not user_data:
@@ -18,9 +19,9 @@ async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
     return {
         "id_usuario": usuario_id,
         "paciente": {
-            "nombre": user_data.get("first_name", "N/A"),
-            "apellido": user_data.get("last_name", "N/A"),
-            "rut": user_data.get("username", "N/A")
+            "nombre": f"{user_data.get('first_name')} {user_data.get('last_name')}",
+            "rut": user_data.get('rut'),
         },
-        "ficha_medica": ficha_data if ficha_data else "No tiene ficha registrada"
+        "ficha_medica": ficha_data,
+        "citas": citas_data
     }
