@@ -5,6 +5,11 @@ from .models import Rol, Usuario
 from .serializers import RolSerializer, UsuarioSerializer
 
 from .permissions import  EsAdministrador
+from rest_framework_simplejwt.views import TokenObtainPairView
+from .serializers import CustomTokenObtainPairSerializer
+
+class CustomTokenObtainPairView(TokenObtainPairView):
+    serializer_class = CustomTokenObtainPairSerializer
 
 class RolViewSet(viewsets.ModelViewSet):
     queryset = Rol.objects.all()

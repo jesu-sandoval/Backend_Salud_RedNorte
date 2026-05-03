@@ -12,3 +12,17 @@ class UsuarioSerializer(serializers.ModelSerializer):
     class Meta:
         model = Usuario
         fields = ["id","username", 'email', 'rut', 'telefono', 'rol', 'rol_nombre', 'is_staff']
+
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token['rut'] = user.rut
+        if user.rol:
+            token['rol'] = user.rol.nombre
+        else:
+            token['rol'] = None
+        
+        return token

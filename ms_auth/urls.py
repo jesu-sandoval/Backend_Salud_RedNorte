@@ -10,7 +10,12 @@ router = DefaultRouter()
 router.register(r'rol', RolViewSet)
 router.register(r'usuario', UsuarioViewSet)
 
+from rest_framework_simplejwt.views import TokenRefreshView
+from .views import CustomTokenObtainPairView
+
 #agregrar la urls recien creadas a las dentro del sistema de rutas 
 urlpatterns = [
+    path('login/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('', include(router.urls)),
 ]
