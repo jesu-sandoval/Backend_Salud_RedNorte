@@ -38,6 +38,20 @@ services:
       - DEBUG=True 
       - AUTH_SERVICE_URL=http://service_auth:8001/api/auth/usuario/
       - FICHA_SERVICE_URL=http://service_ficha:8002/api/ficha/ficha/
+      - CITAS_SERVICE_URL=http://service_citas:8003/api/
     depends_on:
       - service_auth
       - service_ficha
+      - service_citas
+
+  service_citas:
+    build:
+      context: ./service_citas
+      dockerfile: Dockerfile
+    container_name: rednorte_citas
+    ports:
+      - "8003:8003"
+    volumes:
+      - ./service_citas:/app
+    environment:
+      - DEBUG=True

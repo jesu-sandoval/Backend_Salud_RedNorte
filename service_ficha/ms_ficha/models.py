@@ -52,6 +52,7 @@ class EnfermedadCie10(models.Model):
     codigo = models.CharField(max_length=10, unique=True)
     descripcion = models.TextField()
     nivel_riesgo = models.CharField(max_length=20) 
+    peso_riesgo = models.IntegerField(default=0, help_text="Peso numerico para calcular prioridad en listas de espera")
 
     def __str__(self): 
         return f"{self.codigo} - {self.descripcion}"
