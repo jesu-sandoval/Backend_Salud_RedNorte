@@ -1,7 +1,6 @@
 from ninja import NinjaAPI, Schema
 from .services.profile_orchestrator import obtener_perfil_medico_completo
-from .cliente import citas_client
-
+from .cliente import citas_client, auth_client, ficha_client
 class PacienteSchema(Schema):
     nombre: str
     rut: str
@@ -11,6 +10,16 @@ class PerfilMedicoSchema(Schema):
     paciente: PacienteSchema
     ficha_medica: dict | str = None
     citas: list | dict = None
+
+class RegistroSchema(Schema):
+    username: str
+    password: str
+    first_name: str
+    last_name: str
+    email: str
+    rut: str
+    telefono: str = ""
+
 
 api = NinjaAPI(title="BFF Red Norte", version="1.0.0")
 
@@ -31,3 +40,24 @@ async def cancelar_cita(request, cita_id: int):
     token = request.headers.get("Authorization")
     data = await citas_client.cancelar_cita_admin(cita_id, token)
     return data
+
+@api.get("/catalogos")
+async def catalogos(request):
+    #devuelve las sucursales especialidades y medicos
+    data = await citas_client.get_catalogos()
+    return data
+
+@api.post("/auth/registro")
+async def registrar_paciente(request, payload: RegistroSchema):
+    #creacion de el usuario en auth 
+    datos = payload.dict()
+    user_res = await auth_client.crear_usuario(datos)
+    if "error" in user_res:
+        return api.create_response(request, {"error": "No se pudo registrar el usuario", "detalle": user_res}, status=400)
+    usuario_id = user_res.get("id")
+    #creacion de la ficha medica
+    if usuario_id:
+        ficha_res = await ficha_client.crear_ficha(usuario_id)
+        if "error" in ficha_res: 
+            return {"mensaje": "Usuario creado, pero hubo un error al crear la ficha médica.", "user": user_res}
+    return {"mensaje": "Registro exitoso", "user": user_res}

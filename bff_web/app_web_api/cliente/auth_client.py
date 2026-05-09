@@ -16,3 +16,14 @@ async def get_user_data(usuario_id: int, token: str = None):
         except httpx.RequestError as exc:
             print(f"Error de red al conectar con Auth: {exc}")
             return None
+
+async def crear_usuario(datos_usuario: dict):
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.post(AUTH_SERVICE_URL, json=datos_usuario, timeout=3.0)
+            if response.status_code == 201:
+                return response.json()
+            else:
+                return {"error": response.text, "status_code": response.status_code}
+        except httpx.RequestError as exc:
+            return {"error": str(exc)}

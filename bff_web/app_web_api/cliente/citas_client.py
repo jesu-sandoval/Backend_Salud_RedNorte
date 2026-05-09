@@ -18,21 +18,19 @@ async def get_citas_paciente(paciente_id: int, token: str = None):
             return []
 
 async def get_agenda_medico(medico_id: int, token: str = None):
-    """
-    Obtiene la agenda diaria de un médico.
-    """
+    #agenda diaria de un medico.
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
             response = await client.get(f"{CITAS_SERVICE_URL}citas/?personal_id={medico_id}", headers=headers, timeout=2.0)
-            
             if response.status_code == 200:
                 return response.json()
             return []
-            
         except httpx.RequestError as exc:
             print(f"Error de conexión con ms_citas: {exc}")
             return []
+
+            
 async def cancelar_cita_admin(cita_id: int, token: str = None):
     async with httpx.AsyncClient() as client:
         try:
@@ -45,3 +43,21 @@ async def cancelar_cita_admin(cita_id: int, token: str = None):
         except httpx.RequestError as exc:
             print(f"Error de conexión con ms_citas: {exc}")
             return {"error": "Servicio de citas no disponible"}
+
+import asyncio
+
+async def get_catalogos():
+   #obtener sucursales especialidades y medicos en un solo llamado
+    async with httpx.AsyncClient() as client:
+        try:
+            sucursales_req = client.get(f"{CITAS_SERVICE_URL}sucursales/", timeout=2.0)
+            especialidades_req = client.get(f"{CITAS_SERVICE_URL}especialidades/", timeout=2.0)
+            medicos_req = client.get(f"{CITAS_SERVICE_URL}personal-clinico/", timeout=2.0)
+            s_res, e_res, m_res = await asyncio.gather(sucursales_req, especialidades_req, medicos_req, return_exceptions=True)
+            sucursales = s_res.json() if isinstance(s_res, httpx.Response) and s_res.status_code == 200 else []
+            especialidades = e_res.json() if isinstance(e_res, httpx.Response) and e_res.status_code == 200 else []
+            medicos = m_res.json() if isinstance(m_res, httpx.Response) and m_res.status_code == 200 else []
+            return {"sucursales": sucursales,"especialidades": especialidades,"medicos": medicos}
+        except Exception as exc:
+            print(f"Error obteniendo catálogos: {exc}")
+            return {"sucursales": [], "especialidades": [], "medicos": []}

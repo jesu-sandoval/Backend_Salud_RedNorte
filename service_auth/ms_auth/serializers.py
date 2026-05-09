@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from .models import Usuario, Rol
-
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 class RolSerializer(serializers.ModelSerializer):
     class Meta:
@@ -8,12 +8,23 @@ class RolSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class UsuarioSerializer(serializers.ModelSerializer):
-    rol_nombre=serializers.ReadOnlyField(source='rol.nombre')
+    rol_nombre = serializers.ReadOnlyField(source='rol.nombre')
+    password = serializers.CharField(write_only=True)
+
     class Meta:
         model = Usuario
-        fields = ["id","username", 'email', 'rut', 'telefono', 'rol', 'rol_nombre', 'is_staff']
+        fields = ["id", "username", "password", "first_name", "last_name", "email", "rut", "telefono", "rol", "rol_nombre", "is_staff"]
 
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        usuario = Usuario(**validated_data)
+        usuario.set_password(password)
+        usuario.save()
+        return usuario
+
+ 
+
+
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
