@@ -47,17 +47,30 @@ async def cancelar_cita_admin(cita_id: int, token: str = None):
 import asyncio
 
 async def get_catalogos():
-   #obtener sucursales especialidades y medicos en un solo llamado
+   #obtener sucursales especialidades, medicos y procedimientos en un solo llamado
     async with httpx.AsyncClient() as client:
         try:
             sucursales_req = client.get(f"{CITAS_SERVICE_URL}sucursales/", timeout=2.0)
             especialidades_req = client.get(f"{CITAS_SERVICE_URL}especialidades/", timeout=2.0)
             medicos_req = client.get(f"{CITAS_SERVICE_URL}personal-clinico/", timeout=2.0)
-            s_res, e_res, m_res = await asyncio.gather(sucursales_req, especialidades_req, medicos_req, return_exceptions=True)
+            procedimientos_req = client.get(f"{CITAS_SERVICE_URL}procedimientos-tipo/", timeout=2.0)
+            
+            s_res, e_res, m_res, p_res = await asyncio.gather(
+                sucursales_req, especialidades_req, medicos_req, procedimientos_req, 
+                return_exceptions=True
+            )
+            
             sucursales = s_res.json() if isinstance(s_res, httpx.Response) and s_res.status_code == 200 else []
             especialidades = e_res.json() if isinstance(e_res, httpx.Response) and e_res.status_code == 200 else []
             medicos = m_res.json() if isinstance(m_res, httpx.Response) and m_res.status_code == 200 else []
-            return {"sucursales": sucursales,"especialidades": especialidades,"medicos": medicos}
+            procedimientos = p_res.json() if isinstance(p_res, httpx.Response) and p_res.status_code == 200 else []
+            
+            return {
+                "sucursales": sucursales,
+                "especialidades": especialidades,
+                "medicos": medicos,
+                "procedimientos": procedimientos
+            }
         except Exception as exc:
             print(f"Error obteniendo catálogos: {exc}")
             return {"sucursales": [], "especialidades": [], "medicos": []}

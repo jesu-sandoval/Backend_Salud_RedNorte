@@ -27,3 +27,15 @@ async def crear_usuario(datos_usuario: dict):
                 return {"error": response.text, "status_code": response.status_code}
         except httpx.RequestError as exc:
             return {"error": str(exc)}
+
+async def login_usuario(credentials: dict):
+    async with httpx.AsyncClient() as client:
+        try: 
+            login_url = AUTH_SERVICE_URL.replace("usuario/", "login/")
+            response = await client.post(login_url, json=credentials, timeout=3.0)
+            if response.status_code == 200:
+                return response.json()
+            else:
+                return {"error": "Credenciales inválidas o error de servidor", "status_code": response.status_code}
+        except httpx.RequestError as exc:
+            return {"error": str(exc)}

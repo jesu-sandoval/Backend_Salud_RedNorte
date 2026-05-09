@@ -18,17 +18,17 @@ from .permissions import EsPersonalAutorizado
 class SucursalViewSet(viewsets.ModelViewSet):
     queryset = Sucursal.objects.all()
     serializer_class = SucursalSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
 class EspecialidadViewSet(viewsets.ModelViewSet):
     queryset = Especialidad.objects.all()
     serializer_class = EspecialidadSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
 class PersonalClinicoViewSet(viewsets.ModelViewSet):
     queryset = PersonalClinico.objects.all()
     serializer_class = PersonalClinicoSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
 class PersonalEspecialidadViewSet(viewsets.ModelViewSet):
     queryset = PersonalEspecialidad.objects.all()
@@ -38,12 +38,13 @@ class PersonalEspecialidadViewSet(viewsets.ModelViewSet):
 class ProcedimientoTipoViewSet(viewsets.ModelViewSet):
     queryset = ProcedimientoTipo.objects.all()
     serializer_class = ProcedimientoTipoSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
 class HorarioViewSet(viewsets.ModelViewSet):
     queryset = Horario.objects.all()
     serializer_class = HorarioSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
+
 
 class CitaViewSet(viewsets.ModelViewSet):
     queryset = Cita.objects.all()

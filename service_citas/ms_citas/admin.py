@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import Sucursal, Especialidad, PersonalClinico, ProcedimientoTipo, Horario, Cita, ListaEspera, OfertaListaEspera, Pago
+from .models import (
+    Sucursal, Especialidad, PersonalClinico, PersonalEspecialidad,
+    ProcedimientoTipo, Horario, Cita, ListaEspera, OfertaListaEspera, Pago
+)
 
 @admin.register(Sucursal)
 class SucursalAdmin(admin.ModelAdmin):
@@ -23,6 +26,7 @@ class ListaEsperaAdmin(admin.ModelAdmin):
     list_display = ('id', 'paciente_id', 'especialidad', 'prioridad', 'estado')
     list_filter = ('estado', 'especialidad')
 
+admin.site.register(PersonalEspecialidad)
 admin.site.register(ProcedimientoTipo)
 admin.site.register(Horario)
 admin.site.register(OfertaListaEspera)

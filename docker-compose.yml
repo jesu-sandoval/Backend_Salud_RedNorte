@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  service_auth:
+  service-auth:
     build:
       context: ./service_auth
       dockerfile: Dockerfile
@@ -13,7 +13,7 @@ services:
     environment:
       - DEBUG=True
 
-  service_ficha:
+  service-ficha:
     build:
       context: ./service_ficha
       dockerfile: Dockerfile
@@ -36,15 +36,15 @@ services:
       - ./bff_web:/app
     environment:
       - DEBUG=True 
-      - AUTH_SERVICE_URL=http://service_auth:8001/api/auth/usuario/
-      - FICHA_SERVICE_URL=http://service_ficha:8002/api/ficha/ficha/
-      - CITAS_SERVICE_URL=http://service_citas:8003/api/
+      - AUTH_SERVICE_URL=http://service-auth:8001/api/auth/
+      - FICHA_SERVICE_URL=http://service-ficha:8002/api/ficha/
+      - CITAS_SERVICE_URL=http://service-citas:8003/api/citas/
     depends_on:
-      - service_auth
-      - service_ficha
-      - service_citas
+      - service-auth
+      - service-ficha
+      - service-citas
 
-  service_citas:
+  service-citas:
     build:
       context: ./service_citas
       dockerfile: Dockerfile

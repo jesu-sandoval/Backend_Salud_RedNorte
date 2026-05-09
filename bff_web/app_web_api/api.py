@@ -25,19 +25,19 @@ api = NinjaAPI(title="BFF Red Norte", version="1.0.0")
 
 @api.get("/perfil-completo/{usuario_id}", response=PerfilMedicoSchema)
 async def get_perfil_completo(request, usuario_id: int): 
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     data = await obtener_perfil_medico_completo(usuario_id, token)
     return data
 
 @api.get("/agenda-medico/{medico_id}")
 async def get_agenda_medico(request, medico_id: int):
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     data = await citas_client.get_agenda_medico(medico_id, token)
     return data
 
 @api.patch("/citas/{cita_id}/cancelar")
 async def cancelar_cita(request, cita_id: int):
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     data = await citas_client.cancelar_cita_admin(cita_id, token)
     return data
 
@@ -46,6 +46,29 @@ async def catalogos(request):
     #devuelve las sucursales especialidades y medicos
     data = await citas_client.get_catalogos()
     return data
+
+class LoginSchema(Schema):
+    email: str
+    password: str
+
+@api.post("/auth/login")
+async def login(request, payload: LoginSchema):
+    #endpoint de login que devuelve el Token JWT en una cookie HttpOnly
+    credentials = payload.dict()
+    res = await auth_client.login_usuario(credentials)
+
+    if "error" in res:
+        return api.create_response(request, {"error": res["error"]}, status=401)
+    access_token = res.get("access")
+    refresh_token = res.get("refresh")
+    
+    #respuesta
+    response = api.create_response(request, {"mensaje": "Login exitoso", "access_token_para_decode": access_token}, status=200)
+    
+    #establece las cookies  
+    response.set_cookie("access_token", access_token, httponly=True, samesite="Lax", max_age=3600)
+    response.set_cookie("refresh_token", refresh_token, httponly=True, samesite="Lax", max_age=86400)
+    return response
 
 @api.post("/auth/registro")
 async def registrar_paciente(request, payload: RegistroSchema):
@@ -71,22 +94,19 @@ async def consultar_disponibilidad(request, personal_id: int):
 #reserva una nueva cita
 @api.post("/citas/reservar")
 async def reservar_cita(request, payload: dict):
-    #necesitamos el token para consultar a otros microservicios
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     data = await citas_client.reservar_cita(payload, token)
     return data
 
 @api.post("/citas/lista-espera")
 async def unirse_lista_espera(request, payload: dict):
-    #registra a un paciente en la lista de espera
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     data = await citas_client.unirse_lista_espera(payload, token)
     return data
 
 @api.get("/dashboard-medico")
 async def dashboard_medico(request, medico_id: int):
-    #estadisticas del medico y su agenda
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     citas = await citas_client.get_agenda_medico(medico_id, token)
     
     comp_count = 0
@@ -117,8 +137,7 @@ class AtenderCitaSchema(Schema):
 
 @api.patch("/citas/atender/{cita_id}")
 async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
-    #finaliza la cita y actualiza la ficha del paciente
-    token = request.headers.get("Authorization")
+    token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
     datos = payload.dict()
     
     #Actualizar cita

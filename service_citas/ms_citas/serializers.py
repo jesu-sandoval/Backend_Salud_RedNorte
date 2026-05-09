@@ -16,10 +16,18 @@ class EspecialidadSerializer(serializers.ModelSerializer):
 
 class PersonalClinicoSerializer(serializers.ModelSerializer):
     sucursal_nombre = serializers.ReadOnlyField(source='sucursal.nombre')
+    especialidades = serializers.SerializerMethodField()
     
     class Meta:
         model = PersonalClinico
         fields = '__all__'
+
+    def get_especialidades(self, obj):
+        # Retorna la lista de especialidades asociadas
+        return [
+            {"id": pe.especialidad.id, "nombre": pe.especialidad.nombre} 
+            for pe in obj.especialidades.all()
+        ]
 
 class PersonalEspecialidadSerializer(serializers.ModelSerializer):
     class Meta:
