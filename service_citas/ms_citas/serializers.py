@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import (
     Sucursal, Especialidad, PersonalClinico, PersonalEspecialidad,
-    ProcedimientoTipo, Horario, Cita, ListaEspera, OfertaListaEspera, Pago
+    ProcedimientoTipo, Horario, BloqueAtencion, Cita, ListaEspera, OfertaListaEspera, Pago
 )
 
 class SucursalSerializer(serializers.ModelSerializer):
@@ -44,6 +44,11 @@ class ProcedimientoTipoSerializer(serializers.ModelSerializer):
 class HorarioSerializer(serializers.ModelSerializer):
     class Meta:
         model = Horario
+        fields = '__all__'
+
+class BloqueAtencionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BloqueAtencion
         fields = '__all__'
 
 class CitaSerializer(serializers.ModelSerializer):

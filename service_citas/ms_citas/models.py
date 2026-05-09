@@ -48,6 +48,26 @@ class Horario(models.Model):
     hora_inicio = models.TimeField()
     hora_fin = models.TimeField()
 
+class BloqueAtencion(models.Model):
+    personal = models.ForeignKey(PersonalClinico, on_delete=models.CASCADE, related_name='bloques_atencion')
+    sucursal = models.ForeignKey(Sucursal, on_delete=models.CASCADE)
+    especialidad = models.ForeignKey(Especialidad, on_delete=models.CASCADE)
+    fecha = models.DateField(help_text="Fecha específica de apertura de agenda")
+    hora_inicio = models.TimeField()
+    hora_fin = models.TimeField()
+    
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.personal_id and self.especialidad_id:
+            # Validamos que la especialidad pertenezca al personal seleccionado
+            tiene_especialidad = self.personal.especialidades.filter(especialidad=self.especialidad).exists()
+            if not tiene_especialidad:
+                raise ValidationError({"especialidad": "La especialidad seleccionada no está asociada a este médico."})
+
+    def __str__(self):
+        return f"{self.personal} - {self.especialidad.nombre} - {self.fecha} ({self.hora_inicio} a {self.hora_fin})"
+
+
 
 class Cita(models.Model):
     ESTADOS = [

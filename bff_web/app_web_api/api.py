@@ -20,6 +20,24 @@ class RegistroSchema(Schema):
     rut: str
     telefono: str = ""
 
+class CitaReservaSchema(Schema):
+    paciente_id: int
+    personal: int
+    procedimiento_tipo: int
+    sucursal: int
+    fecha_cita: str
+    hora_cita: str
+
+class ListaEsperaSchema(Schema):
+    paciente_id: int
+    especialidad: int
+    procedimiento_tipo: int
+    sucursal: int = None
+    medico_preferido: int = None
+    dias_preferidos: str = ""
+    hora_inicio_pref: str = "08:00:00"
+    hora_fin_pref: str = "20:00:00"
+
 
 api = NinjaAPI(title="BFF Red Norte", version="1.0.0")
 
@@ -93,15 +111,15 @@ async def consultar_disponibilidad(request, personal_id: int):
 
 #reserva una nueva cita
 @api.post("/citas/reservar")
-async def reservar_cita(request, payload: dict):
+async def reservar_cita(request, payload: CitaReservaSchema):
     token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
-    data = await citas_client.reservar_cita(payload, token)
+    data = await citas_client.reservar_cita(payload.dict(), token)
     return data
 
 @api.post("/citas/lista-espera")
-async def unirse_lista_espera(request, payload: dict):
+async def unirse_lista_espera(request, payload: ListaEsperaSchema):
     token = f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None
-    data = await citas_client.unirse_lista_espera(payload, token)
+    data = await citas_client.unirse_lista_espera(payload.dict(), token)
     return data
 
 @api.get("/dashboard-medico")

@@ -5,12 +5,12 @@ from django.db import transaction
 
 from .models import (
     Sucursal, Especialidad, PersonalClinico, PersonalEspecialidad,
-    ProcedimientoTipo, Horario, Cita, ListaEspera, OfertaListaEspera, Pago
+    ProcedimientoTipo, Horario, BloqueAtencion, Cita, ListaEspera, OfertaListaEspera, Pago
 )
 from .serializers import (
     SucursalSerializer, EspecialidadSerializer, PersonalClinicoSerializer,
     PersonalEspecialidadSerializer, ProcedimientoTipoSerializer, HorarioSerializer,
-    CitaSerializer, ListaEsperaSerializer, OfertaListaEsperaSerializer, PagoSerializer
+    BloqueAtencionSerializer, CitaSerializer, ListaEsperaSerializer, OfertaListaEsperaSerializer, PagoSerializer
 )
 from .services import procesar_reasignacion_cupo
 from .permissions import EsPersonalAutorizado
@@ -45,6 +45,11 @@ class HorarioViewSet(viewsets.ModelViewSet):
     serializer_class = HorarioSerializer
     permission_classes = [permissions.AllowAny]
 
+class BloqueAtencionViewSet(viewsets.ModelViewSet):
+    queryset = BloqueAtencion.objects.all()
+    serializer_class = BloqueAtencionSerializer
+    permission_classes = [permissions.AllowAny]
+
 
 class CitaViewSet(viewsets.ModelViewSet):
     queryset = Cita.objects.all()
@@ -70,17 +75,37 @@ class CitaViewSet(viewsets.ModelViewSet):
         except Exception as e:
             return Response({"detail": f"Error procesando la cancelación: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
     def disponibilidad(self, request):
-    #devuelve las citas disponibles de un medico
+        # Devuelve los bloques de atención que NO han sido reservados aún
         personal_id = request.query_params.get('personal_id')
         if not personal_id:
             return Response({"error": "Falta personal_id"}, status=status.HTTP_400_BAD_REQUEST)
-        horarios = Horario.objects.filter(personal_id=personal_id)
-        if not horarios.exists():
-            return Response({"disponibles": []}, status=status.HTTP_200_OK)
-        dias_disponibles = [h.dia_semana for h in horarios]
-        return Response({"dias_semana_disponibles": dias_disponibles,"horarios_base": HorarioSerializer(horarios, many=True).data}, status=status.HTTP_200_OK)
+        
+        # Obtenemos todos los bloques del médico
+        bloques = BloqueAtencion.objects.filter(personal_id=personal_id)
+        
+        # Obtenemos las citas ya reservadas para este médico
+        citas_existentes = Cita.objects.filter(
+            personal_id=personal_id, 
+            estado__in=['reservada', 'completada', 'bloqueada_espera']
+        )
+        
+        # Creamos un set de (fecha, hora) ocupados para búsqueda rápida
+        ocupados = set([(c.fecha_cita, c.hora_cita) for c in citas_existentes])
+        
+        # Filtramos los bloques que no coincidan con una cita existente
+        bloques_disponibles = [
+            b for b in bloques 
+            if (b.fecha, b.hora_inicio) not in ocupados
+        ]
+        
+        fechas_disponibles = list(set([b.fecha.strftime('%Y-%m-%d') for b in bloques_disponibles]))
+        
+        return Response({
+            "fechas_disponibles": fechas_disponibles,
+            "bloques_atencion": BloqueAtencionSerializer(bloques_disponibles, many=True).data
+        }, status=status.HTTP_200_OK)
 
 class ListaEsperaViewSet(viewsets.ModelViewSet):
     queryset = ListaEspera.objects.all()

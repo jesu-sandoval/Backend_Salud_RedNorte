@@ -20,7 +20,9 @@ async def get_user_data(usuario_id: int, token: str = None):
 async def crear_usuario(datos_usuario: dict):
     async with httpx.AsyncClient() as client:
         try:
-            response = await client.post(AUTH_SERVICE_URL, json=datos_usuario, timeout=3.0)
+            # Aseguramos que apunte a /api/auth/usuario/
+            registro_url = f"{AUTH_SERVICE_URL}usuario/"
+            response = await client.post(registro_url, json=datos_usuario, timeout=3.0)
             if response.status_code == 201:
                 return response.json()
             else:
@@ -31,7 +33,8 @@ async def crear_usuario(datos_usuario: dict):
 async def login_usuario(credentials: dict):
     async with httpx.AsyncClient() as client:
         try: 
-            login_url = AUTH_SERVICE_URL.replace("usuario/", "login/")
+            # Aseguramos que apunte a /api/auth/login/
+            login_url = f"{AUTH_SERVICE_URL}login/"
             response = await client.post(login_url, json=credentials, timeout=3.0)
             if response.status_code == 200:
                 return response.json()
