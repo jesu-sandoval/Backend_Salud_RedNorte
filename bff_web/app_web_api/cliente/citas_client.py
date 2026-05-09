@@ -93,3 +93,18 @@ async def unirse_lista_espera(datos_espera: dict, token: str):
             return {"error": res.text, "status_code": res.status_code}
         except Exception as exc:
             return {"error": str(exc)}
+
+
+
+
+async def atender_cita(cita_id: int, observaciones: str, receta: list, token: str):
+    async with httpx.AsyncClient() as client:
+        try:
+            headers = {"Authorization": token} if token else {}
+            payload = {"observaciones_medicas": observaciones, "receta_digital": receta, "estado": "completada"  }
+            res = await client.patch(f"{CITAS_SERVICE_URL}citas/{cita_id}/", json=payload, headers=headers, timeout=3.0)
+            if res.status_code in [200, 204]:
+                return res.json()
+            return {"error": res.text, "status_code": res.status_code}
+        except Exception as exc:
+            return {"error": str(exc)}

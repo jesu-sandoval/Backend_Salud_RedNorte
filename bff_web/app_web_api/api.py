@@ -82,3 +82,54 @@ async def unirse_lista_espera(request, payload: dict):
     token = request.headers.get("Authorization")
     data = await citas_client.unirse_lista_espera(payload, token)
     return data
+
+@api.get("/dashboard-medico")
+async def dashboard_medico(request, medico_id: int):
+    #estadisticas del medico y su agenda
+    token = request.headers.get("Authorization")
+    citas = await citas_client.get_agenda_medico(medico_id, token)
+    
+    comp_count = 0
+    pend_count = 0
+
+    for c in citas:
+        if c.get("estado") == "completada":
+            comp_count += 1
+        elif c.get("estado") in ["pendiente_confirmacion", "reservada"]:
+            pend_count += 1
+            
+    return {
+        "stats": {
+            "atendidos": comp_count,
+            "procedimientos_realizados": comp_count,
+            "pendientes": pend_count
+        },
+        "agenda": citas
+    }
+
+class AtenderCitaSchema(Schema):
+    paciente_id: int
+    observaciones_medicas: str = ""
+    receta_digital: list = []
+    enfermedades_nuevas: list = []
+
+
+
+@api.patch("/citas/atender/{cita_id}")
+async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
+    #finaliza la cita y actualiza la ficha del paciente
+    token = request.headers.get("Authorization")
+    datos = payload.dict()
+    
+    #Actualizar cita
+    cita_res = await citas_client.atender_cita(cita_id, datos["observaciones_medicas"], datos["receta_digital"], token)
+    if "error" in cita_res:
+        return api.create_response(request, {"error": "No se pudo actualizar la cita", "detalle": cita_res}, status=400)
+        
+    #actualizar Ficha
+    if datos["enfermedades_nuevas"]:
+        ficha_res = await ficha_client.actualizar_ficha_enfermedades(datos["paciente_id"], datos["enfermedades_nuevas"], token)
+        if "error" in ficha_res:
+            return {"mensaje": "Cita completada, pero falló la actualización de la ficha médica.", "cita": cita_res}
+            
+    return {"mensaje": "Atención finalizada con éxito", "cita": cita_res}
