@@ -63,9 +63,22 @@ class Cita(models.Model):
     fecha_cita = models.DateField()
     hora_cita = models.TimeField()
     estado = models.CharField(max_length=25, choices=ESTADOS, default='reservada')
+    observaciones_medicas = models.TextField(null=True, blank=True, help_text="Descripción del procedimiento")
+    receta_digital = models.JSONField(null=True, blank=True, help_text="Lista de medicamentos recetados e indicaciones")
     created_at = models.DateTimeField(auto_now_add=True)
+    
     def __str__(self):
         return f"Cita {self.id} - Paciente ID: {self.paciente_id} - Estado: {self.estado}"
+
+    @property
+    def es_editable(self):
+        """
+        Retorna True si la cita no está finalizada (ni completada ni cancelada).
+        La validación exacta de la hora se puede hacer en la capa de negocio (Views/Services).
+        """
+        if self.estado in ['completada', 'cancelada']:
+            return False
+        return True
 
 class ListaEspera(models.Model):
     ESTADOS = [
@@ -77,7 +90,6 @@ class ListaEspera(models.Model):
     especialidad = models.ForeignKey(Especialidad, on_delete=models.CASCADE)
     procedimiento_tipo = models.ForeignKey(ProcedimientoTipo, on_delete=models.SET_NULL, null=True, blank=True)
     medico_preferido = models.ForeignKey(PersonalClinico, on_delete=models.SET_NULL, null=True, blank=True)
-    # Filtros Hard de disponibilidad
     hora_inicio_pref = models.TimeField()
     hora_fin_pref = models.TimeField()
     dias_preferidos = models.CharField(max_length=50, help_text="Ej: LUN,MAR,VIE")

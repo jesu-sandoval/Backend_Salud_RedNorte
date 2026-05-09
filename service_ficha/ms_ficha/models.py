@@ -57,7 +57,14 @@ class EnfermedadCie10(models.Model):
     def __str__(self): 
         return f"{self.codigo} - {self.descripcion}"
 
- 
+class Medicamento(models.Model):
+    codigo = models.CharField(max_length=50, unique=True, help_text="Código identificador del medicamento")
+    nombre = models.CharField(max_length=200, help_text="Nombre comercial o genérico")
+    principio_activo = models.CharField(max_length=200, null=True, blank=True)
+    presentacion = models.CharField(max_length=100, null=True, blank=True, help_text="Ej: Comprimidos 500mg")
+
+    def __str__(self):
+        return f"{self.nombre} ({self.presentacion})"
 
 class LogAccesoFicha(models.Model):
     ACCIONES = [
