@@ -52,30 +52,34 @@ class CitaViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'])
     def cancelar(self, request, pk=None):
-        """
-        Endpoint personalizado para cancelar una cita y disparar la reasignación.
-        """
+      #endpoint para cancelar una cita y disparar la reasignación.
         cita = self.get_object()
-        
         if cita.estado == 'cancelada':
             return Response({"detail": "La cita ya estaba cancelada."}, status=status.HTTP_400_BAD_REQUEST)
-
         #necesitamos el token para que el algoritmo pueda consultar a otros microservicios
         token = request.headers.get('Authorization', '')
-
         try:
             with transaction.atomic():
                 #marcamos como cancelada
                 cita.estado = 'cancelada'
                 cita.save()
-
                 #ejecutamos el motor de reasignacion
-                procesar_reasignacion_cupo(cita, token)
-                
-            return Response({"detail": "Cita cancelada y proceso de reasignación ejecutado."}, status=status.HTTP_200_OK)
-            
+                procesar_reasignacion_cupo(cita, token)     
+            return Response({"detail": "Cita cancelada y proceso de reasignación ejecutado."}, status=status.HTTP_200_OK)     
         except Exception as e:
             return Response({"detail": f"Error procesando la cancelación: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=False, methods=['get'])
+    def disponibilidad(self, request):
+    #devuelve las citas disponibles de un medico
+        personal_id = request.query_params.get('personal_id')
+        if not personal_id:
+            return Response({"error": "Falta personal_id"}, status=status.HTTP_400_BAD_REQUEST)
+        horarios = Horario.objects.filter(personal_id=personal_id)
+        if not horarios.exists():
+            return Response({"disponibles": []}, status=status.HTTP_200_OK)
+        dias_disponibles = [h.dia_semana for h in horarios]
+        return Response({"dias_semana_disponibles": dias_disponibles,"horarios_base": HorarioSerializer(horarios, many=True).data}, status=status.HTTP_200_OK)
 
 class ListaEsperaViewSet(viewsets.ModelViewSet):
     queryset = ListaEspera.objects.all()

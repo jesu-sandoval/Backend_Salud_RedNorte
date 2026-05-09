@@ -61,3 +61,24 @@ async def registrar_paciente(request, payload: RegistroSchema):
         if "error" in ficha_res: 
             return {"mensaje": "Usuario creado, pero hubo un error al crear la ficha médica.", "user": user_res}
     return {"mensaje": "Registro exitoso", "user": user_res}
+
+@api.get("/citas/disponibilidad")
+async def consultar_disponibilidad(request, personal_id: int):
+    #obtiene la disponibilidad de un medico específico
+    return await citas_client.get_disponibilidad(personal_id)
+
+
+#reserva una nueva cita
+@api.post("/citas/reservar")
+async def reservar_cita(request, payload: dict):
+    #necesitamos el token para consultar a otros microservicios
+    token = request.headers.get("Authorization")
+    data = await citas_client.reservar_cita(payload, token)
+    return data
+
+@api.post("/citas/lista-espera")
+async def unirse_lista_espera(request, payload: dict):
+    #registra a un paciente en la lista de espera
+    token = request.headers.get("Authorization")
+    data = await citas_client.unirse_lista_espera(payload, token)
+    return data

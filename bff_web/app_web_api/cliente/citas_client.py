@@ -61,3 +61,35 @@ async def get_catalogos():
         except Exception as exc:
             print(f"Error obteniendo catálogos: {exc}")
             return {"sucursales": [], "especialidades": [], "medicos": []}
+
+async def get_disponibilidad(personal_id: int):
+    async with httpx.AsyncClient() as client:
+        try:
+            res = await client.get(f"{CITAS_SERVICE_URL}citas/disponibilidad/?personal_id={personal_id}", timeout=3.0)
+            if res.status_code == 200:
+                return res.json()
+            return {"error": "No se pudo obtener disponibilidad"}
+        except Exception as exc:
+            return {"error": str(exc)}
+
+async def reservar_cita(datos_cita: dict, token: str):
+    async with httpx.AsyncClient() as client:
+        try:
+            headers = {"Authorization": token} if token else {}
+            res = await client.post(f"{CITAS_SERVICE_URL}citas/", json=datos_cita, headers=headers, timeout=3.0)
+            if res.status_code == 201:
+                return res.json()
+            return {"error": res.text, "status_code": res.status_code}
+        except Exception as exc:
+            return {"error": str(exc)}
+
+async def unirse_lista_espera(datos_espera: dict, token: str):
+    async with httpx.AsyncClient() as client:
+        try:
+            headers = {"Authorization": token} if token else {}
+            res = await client.post(f"{CITAS_SERVICE_URL}lista-espera/", json=datos_espera, headers=headers, timeout=3.0)
+            if res.status_code == 201:
+                return res.json()
+            return {"error": res.text, "status_code": res.status_code}
+        except Exception as exc:
+            return {"error": str(exc)}
