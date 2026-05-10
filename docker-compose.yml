@@ -10,8 +10,8 @@ services:
       - "8001:8001"
     volumes:
       - ./service_auth:/app
-    environment:
-      - DEBUG=True
+    env_file:
+      - ./service_auth/.env
 
   service-ficha:
     build:
@@ -22,8 +22,8 @@ services:
       - "8002:8002"
     volumes:
       - ./service_ficha:/app
-    environment:
-      - DEBUG=True
+    env_file:
+      - ./service_ficha/.env
 
   bff_web:
     build:
@@ -34,11 +34,8 @@ services:
       - "8000:8000"
     volumes:
       - ./bff_web:/app
-    environment:
-      - DEBUG=True 
-      - AUTH_SERVICE_URL=http://service-auth:8001/api/auth/
-      - FICHA_SERVICE_URL=http://service-ficha:8002/api/ficha/
-      - CITAS_SERVICE_URL=http://service-citas:8003/api/citas/
+    env_file:
+      - ./bff_web/.env
     depends_on:
       - service-auth
       - service-ficha
@@ -53,5 +50,5 @@ services:
       - "8003:8003"
     volumes:
       - ./service_citas:/app
-    environment:
-      - DEBUG=True
+    env_file:
+      - ./service_citas/.env

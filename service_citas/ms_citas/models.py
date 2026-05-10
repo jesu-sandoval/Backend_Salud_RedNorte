@@ -11,6 +11,7 @@ class Sucursal(models.Model):
 
 class Especialidad(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
+    descripcion = models.TextField(blank=True, null=True, help_text="Descripción detallada de la especialidad")
     img = models.URLField(blank=True, null=True, help_text="URL de la imagen representativa")
 
     def __str__(self):
@@ -82,6 +83,10 @@ class Cita(models.Model):
     procedimiento_tipo = models.ForeignKey(ProcedimientoTipo, on_delete=models.CASCADE)
     fecha_cita = models.DateField()
     hora_cita = models.TimeField()
+    email_contacto = models.EmailField(null=True, blank=True, help_text="Correo para notificaciones de esta cita")
+    telefono_contacto = models.CharField(max_length=20, null=True, blank=True, help_text="Teléfono para notificaciones de esta cita")
+    nombre_contacto = models.CharField(max_length=255, null=True, blank=True, help_text="Nombre del paciente para esta cita")
+    rut_contacto = models.CharField(max_length=20, null=True, blank=True, help_text="RUT del paciente para esta cita")
     estado = models.CharField(max_length=25, choices=ESTADOS, default='reservada')
     observaciones_medicas = models.TextField(null=True, blank=True, help_text="Descripción del procedimiento")
     receta_digital = models.JSONField(null=True, blank=True, help_text="Lista de medicamentos recetados e indicaciones")

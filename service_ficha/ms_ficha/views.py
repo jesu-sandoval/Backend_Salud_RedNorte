@@ -22,31 +22,40 @@ class MedicamentoViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class EnfermedadCie10ViewSet(viewsets.ReadOnlyModelViewSet):
-    """Lista de enfermedades CIE-10 disponibles (sin autenticación, uso interno del BFF)."""
     queryset = EnfermedadCie10.objects.all()
-    permission_classes = [permissions.AllowAny]
+    permission_classes = []
+    authentication_classes = []
+
+    def get_queryset(self):
+        qs = EnfermedadCie10.objects.all()
+        cod = self.request.query_params.get('codigo')
+        if cod: qs = qs.filter(codigo=cod)
+        return qs
 
     def list(self, request, *args, **kwargs):
+        queryset = self.get_queryset()
         return Response([
             {"id": e.id, "codigo": e.codigo, "descripcion": e.descripcion, "nivel_riesgo": e.nivel_riesgo}
-            for e in self.queryset
+            for e in queryset
         ]) 
 
 class AlergiaViewSet(viewsets.ModelViewSet):
     queryset = Alergia.objects.all()
     serializer_class = AlergiaSerializer 
-    permission_classes = [permissions.AllowAny]
-
+    permission_classes = []
+    authentication_classes = []
 
 class FichaViewSet(viewsets.ModelViewSet):
     queryset = FichaMedica.objects.all()
     serializer_class = FichaMedicaSerializer
+    permission_classes = []
+    authentication_classes = []
 
     def get_queryset(self):
         queryset = FichaMedica.objects.all()
-        usuario_id = self.request.query_params.get('usuario_id')
-        if usuario_id:
-            queryset = queryset.filter(usuario_id=usuario_id)
+        u_id = self.request.query_params.get('usuario_id')
+        if u_id:
+            queryset = queryset.filter(usuario_id=u_id)
         return queryset
 
     def retrieve(self, request, *args, **kwargs):
@@ -78,26 +87,13 @@ class FichaViewSet(viewsets.ModelViewSet):
 
 
 
-    def get_permissions(self):
-        if self.action == 'list':
-            # Solo personal autorizado puede ver la lista global
-            return [EsPersonalAutorizado()]
-            
-        if self.action in ['retrieve', 'update', 'partial_update']:
-            # El personal o el dueño pueden acceder a la ficha específica
-            return [(EsPersonalAutorizado | permissions.IsAuthenticated)()]
-            # Nota: has_object_permission hará el resto del trabajo
-            
-        if self.action == 'destroy':
-            # Solo el administrador real (puedes ser más estricto aquí)
-            return [permissions.IsAdminUser()]
-            
-        return [permissions.IsAuthenticated()]
-    
+    # Eliminado get_permissions para permitir acceso abierto desde BFF
+
 class logAccesoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = LogAccesoFicha.objects.all()
     serializer_class = LogAccesoFichaSerializer  
-    permission_classes = [EsPersonalAutorizado]
+    permission_classes = []
+    authentication_classes = []
 
    
 

@@ -6,14 +6,16 @@ load_dotenv()
 
 #URL del microservicio de fichas
 FICHA_SERVICE_URL = os.getenv("FICHA_SERVICE_URL")
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 3.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 2.0))
 
 async def get_ficha_data(usuario_id: int, token: str = None):
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            # Aseguramos que apunte a /api/ficha/ficha/
+            #obtiene los datos medicos del paciente
             ficha_url = f"{FICHA_SERVICE_URL}ficha/?usuario_id={usuario_id}"
-            response = await client.get(ficha_url, headers=headers, timeout=2.0)
+            response = await client.get(ficha_url, headers=headers, timeout=LIST_TIMEOUT)
             
             if response.status_code == 200:
                 data = response.json()
@@ -28,9 +30,9 @@ async def get_ficha_data(usuario_id: int, token: str = None):
 async def crear_ficha(usuario_id: int):
     async with httpx.AsyncClient() as client:
         try:
-            # Aseguramos que apunte a /api/ficha/ficha/
+            #crea una nueva ficha medica vacia
             registro_url = f"{FICHA_SERVICE_URL}ficha/"
-            response = await client.post(registro_url, json={"usuario_id": usuario_id}, timeout=3.0)
+            response = await client.post(registro_url, json={"usuario_id": usuario_id}, timeout=DEFAULT_TIMEOUT)
             if response.status_code == 201:
                 return response.json()
             else:
@@ -42,8 +44,9 @@ async def actualizar_ficha_enfermedades(usuario_id: int, nuevas_enfermedades: li
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
+            #busca la ficha y la actualiza con nuevas enfermedades
             ficha_list_url = f"{FICHA_SERVICE_URL}ficha/?usuario_id={usuario_id}"
-            res_ficha = await client.get(ficha_list_url, headers=headers, timeout=2.0)
+            res_ficha = await client.get(ficha_list_url, headers=headers, timeout=LIST_TIMEOUT)
             if res_ficha.status_code != 200:
                 return {"error": "Ficha no encontrada para actualizar"}
             data = res_ficha.json()
@@ -54,8 +57,9 @@ async def actualizar_ficha_enfermedades(usuario_id: int, nuevas_enfermedades: li
             enfermedades_actuales = ficha.get("enfermedades", [])
             enfermedades_final = list(set(enfermedades_actuales + nuevas_enfermedades))
             
+            #guarda los cambios en el servidor
             patch_url = f"{FICHA_SERVICE_URL}ficha/{ficha_id}/"
-            res_patch = await client.patch(patch_url, json={"enfermedades": enfermedades_final}, headers=headers, timeout=3.0)
+            res_patch = await client.patch(patch_url, json={"enfermedades": enfermedades_final}, headers=headers, timeout=DEFAULT_TIMEOUT)
             if res_patch.status_code in [200, 204]:
                 return res_patch.json()
             return {"error": res_patch.text, "status_code": res_patch.status_code}

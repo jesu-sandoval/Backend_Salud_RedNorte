@@ -11,13 +11,30 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
     paciente_detalle = serializers.SerializerMethodField()
     alergias = AlergiaSerializer(many=True, read_only=True) 
     alergias_ids = serializers.PrimaryKeyRelatedField(many=True, queryset=Alergia.objects.all(), source='alergias', write_only=True, required=False)
-    enfermedades = serializers.SlugRelatedField(many=True, queryset=EnfermedadCie10.objects.all(), slug_field='codigo', required=False)
+    
+    # Usamos un campo personalizado para permitir que el BFF mande códigos aunque no existan
+    enfermedades = serializers.SlugRelatedField(
+        many=True, 
+        queryset=EnfermedadCie10.objects.all(), 
+        slug_field='codigo', 
+        required=False
+    )
 
     class Meta:
         model = FichaMedica 
         fields = ['id', 'usuario_id','paciente_detalle', 'grupo_sanguineo', 'peso', 'altura', 'antecedentes_familiares', 'antecedentes_personales', 'alergias', 'alergias_ids', 'enfermedades' ,'imc']
+
+    def to_internal_value(self, data):
+        # Lógica especial para enfermedades: si el código no existe, lo creamos
+        if 'enfermedades' in data and isinstance(data['enfermedades'], list):
+            for codigo in data['enfermedades']:
+                EnfermedadCie10.objects.get_or_create(
+                    codigo=codigo,
+                    defaults={'descripcion': f'Enfermedad registrada: {codigo}', 'nivel_riesgo': 'PENDIENTE'}
+                )
+        return super().to_internal_value(data)
+
     def get_paciente_detalle(self, obj):
-        #llamada interna al microservicio de AUTH
         url = f"http://service-auth:8001/api/auth/usuario/{obj.usuario_id}/"
         try:
             response = requests.get(url, timeout=2)  
@@ -28,8 +45,8 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
                     "apellido": data.get("last_name"),
                     "rut": data.get("username")  
                 }
-        except requests.exceptions.RequestException:
-            return {"error": "Servicio de autenticación no disponible"}
+        except Exception:
+            return {"error": "Auth offline"}
         return None
 
 

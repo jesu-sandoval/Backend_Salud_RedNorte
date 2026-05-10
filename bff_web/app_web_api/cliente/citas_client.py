@@ -1,15 +1,18 @@
 import httpx
 import os
 from dotenv import load_dotenv
+#carga configuracion desde el env
 load_dotenv()
-CITAS_SERVICE_URL = os.getenv("CITAS_SERVICE_URL", "http://service_citas:8003/api/")
+CITAS_SERVICE_URL = os.getenv("CITAS_SERVICE_URL", "http://service-citas:8003/api/citas/")
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 3.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 2.0))
 
 async def get_citas_paciente(paciente_id: int, token: str = None):
+    #obtiene las citas de un paciente especifico
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            #buscamos citas filtrando por paciente_id
-            response = await client.get(f"{CITAS_SERVICE_URL}citas/?paciente_id={paciente_id}", headers=headers, timeout=2.0)
+            response = await client.get(f"{CITAS_SERVICE_URL}citas/?paciente_id={paciente_id}", headers=headers, timeout=LIST_TIMEOUT)
             if response.status_code == 200:
                 return response.json()
             return []
@@ -27,8 +30,8 @@ async def get_agenda_medico(medico_id: int, token: str = None):
         try:
             headers = {"Authorization": token} if token else {}
             
-            # 1. Obtener todos los perfiles del médico (usuario_id)
-            personal_res = await client.get(f"{CITAS_SERVICE_URL}personal-clinico/?usuario_id={medico_id}", timeout=2.0)
+            #obtiene los perfiles clinicos del medico
+            personal_res = await client.get(f"{CITAS_SERVICE_URL}personal-clinico/?usuario_id={medico_id}", timeout=LIST_TIMEOUT)
             if personal_res.status_code != 200:
                 print(f"Error obteniendo perfiles: {personal_res.status_code}")
                 return []
@@ -45,7 +48,7 @@ async def get_agenda_medico(medico_id: int, token: str = None):
             todas_las_citas = []
             for perfil in perfiles_usuario:
                 p_id = perfil.get('id')
-                citas_res = await client.get(f"{CITAS_SERVICE_URL}citas/agenda/?personal_id={p_id}", timeout=2.0)
+                citas_res = await client.get(f"{CITAS_SERVICE_URL}citas/agenda/?personal_id={p_id}", timeout=LIST_TIMEOUT)
                 if citas_res.status_code == 200:
                     todas_las_citas.extend(citas_res.json())
             
@@ -59,8 +62,9 @@ async def cancelar_cita_admin(cita_id: int, token: str = None):
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            #llama al action 
-            response = await client.patch(f"{CITAS_SERVICE_URL}citas/{cita_id}/cancelar/", headers=headers, timeout=5.0)
+            #llama a la funcion para cancelar la cita
+            ADMIN_TIMEOUT = float(os.getenv("ADMIN_TIMEOUT", 5.0))
+            response = await client.patch(f"{CITAS_SERVICE_URL}citas/{cita_id}/cancelar/", headers=headers, timeout=ADMIN_TIMEOUT)
             if response.status_code == 200:
                 return response.json()
             return {"error": f"Falló con status {response.status_code}"}
@@ -71,13 +75,13 @@ async def cancelar_cita_admin(cita_id: int, token: str = None):
 import asyncio
 
 async def get_catalogos():
-   #obtener sucursales especialidades, medicos y procedimientos en un solo llamado
+    #obtiene todos los catalogos de una sola vez
     async with httpx.AsyncClient() as client:
         try:
-            sucursales_req = client.get(f"{CITAS_SERVICE_URL}sucursales/", timeout=2.0)
-            especialidades_req = client.get(f"{CITAS_SERVICE_URL}especialidades/", timeout=2.0)
-            medicos_req = client.get(f"{CITAS_SERVICE_URL}personal-clinico/", timeout=2.0)
-            procedimientos_req = client.get(f"{CITAS_SERVICE_URL}procedimientos-tipo/", timeout=2.0)
+            sucursales_req = client.get(f"{CITAS_SERVICE_URL}sucursales/", timeout=LIST_TIMEOUT)
+            especialidades_req = client.get(f"{CITAS_SERVICE_URL}especialidades/", timeout=LIST_TIMEOUT)
+            medicos_req = client.get(f"{CITAS_SERVICE_URL}personal-clinico/", timeout=LIST_TIMEOUT)
+            procedimientos_req = client.get(f"{CITAS_SERVICE_URL}procedimientos-tipo/", timeout=LIST_TIMEOUT)
             
             s_res, e_res, m_res, p_res = await asyncio.gather(
                 sucursales_req, especialidades_req, medicos_req, procedimientos_req, 
@@ -102,7 +106,8 @@ async def get_catalogos():
 async def get_disponibilidad(personal_id: int):
     async with httpx.AsyncClient() as client:
         try:
-            res = await client.get(f"{CITAS_SERVICE_URL}citas/disponibilidad/?personal_id={personal_id}", timeout=3.0)
+            #consulta si hay horas libres para un medico
+            res = await client.get(f"{CITAS_SERVICE_URL}citas/disponibilidad/?personal_id={personal_id}", timeout=DEFAULT_TIMEOUT)
             if res.status_code == 200:
                 return res.json()
             return {"error": "No se pudo obtener disponibilidad"}
@@ -113,7 +118,8 @@ async def reservar_cita(datos_cita: dict, token: str):
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            res = await client.post(f"{CITAS_SERVICE_URL}citas/", json=datos_cita, headers=headers, timeout=3.0)
+            #guarda una nueva reserva en la base de datos
+            res = await client.post(f"{CITAS_SERVICE_URL}citas/", json=datos_cita, headers=headers, timeout=DEFAULT_TIMEOUT)
             if res.status_code == 201:
                 return res.json()
             return {"error": res.text, "status_code": res.status_code}
@@ -124,7 +130,8 @@ async def unirse_lista_espera(datos_espera: dict, token: str):
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            res = await client.post(f"{CITAS_SERVICE_URL}lista-espera/", json=datos_espera, headers=headers, timeout=3.0)
+            #anota al paciente en la lista de espera
+            res = await client.post(f"{CITAS_SERVICE_URL}lista-espera/", json=datos_espera, headers=headers, timeout=DEFAULT_TIMEOUT)
             if res.status_code == 201:
                 return res.json()
             return {"error": res.text, "status_code": res.status_code}
@@ -143,9 +150,10 @@ async def atender_cita(cita_id: int, observaciones: str, receta: list, token: st
                 "receta_digital": receta,
                 "completar": completar,
             }
+            #guarda el detalle medico y finaliza la cita
             res = await client.patch(
                 f"{CITAS_SERVICE_URL}citas/{cita_id}/guardar_detalle/",
-                json=payload, headers=headers, timeout=3.0
+                json=payload, headers=headers, timeout=DEFAULT_TIMEOUT
             )
             if res.status_code in [200, 204]:
                 return res.json()

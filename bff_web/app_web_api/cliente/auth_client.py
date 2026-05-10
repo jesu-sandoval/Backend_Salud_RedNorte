@@ -4,12 +4,15 @@ from dotenv import load_dotenv
 
 load_dotenv() 
 AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL")
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 3.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 2.0))
 
 async def get_user_data(usuario_id: int, token: str = None):
+    #obtiene la informacion basica de un usuario
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            response = await client.get(f"{AUTH_SERVICE_URL}usuario/{usuario_id}/", headers=headers, timeout=2.0)
+            response = await client.get(f"{AUTH_SERVICE_URL}usuario/{usuario_id}/", headers=headers, timeout=LIST_TIMEOUT)
             if response.status_code == 200:
                 return response.json()
             return None
@@ -20,9 +23,9 @@ async def get_user_data(usuario_id: int, token: str = None):
 async def crear_usuario(datos_usuario: dict):
     async with httpx.AsyncClient() as client:
         try:
-            # Aseguramos que apunte a /api/auth/usuario/
+            #registra un nuevo usuario en ms-auth
             registro_url = f"{AUTH_SERVICE_URL}usuario/"
-            response = await client.post(registro_url, json=datos_usuario, timeout=3.0)
+            response = await client.post(registro_url, json=datos_usuario, timeout=DEFAULT_TIMEOUT)
             if response.status_code == 201:
                 return response.json()
             else:
@@ -42,7 +45,8 @@ async def login_usuario(credentials: dict):
                 "email": email_val,
                 "password": credentials.get("password")
             }
-            response = await client.post(login_url, json=payload, timeout=3.0)
+            #inicia sesion y obtiene el token jwt
+            response = await client.post(login_url, json=payload, timeout=DEFAULT_TIMEOUT)
             if response.status_code == 200:
                 return response.json()
             else:

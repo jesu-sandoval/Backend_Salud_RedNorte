@@ -75,22 +75,20 @@ TEMPLATES = [
 WSGI_APPLICATION = 'Salud_RedNorte.wsgi.application'
 
 
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
-import os
-
+#base de datos
+#https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': '/data/db.sqlite3',
+        'NAME': os.getenv('DATABASE_PATH', '/data/db.sqlite3'),
     }
 }
 
-# Asegurar que el directorio exista (esto es un truco para sqlite en docker)
-if not os.path.exists('/data'):
+#asegura que exista la carpeta para la bd en docker
+db_dir = os.path.dirname(DATABASES['default']['NAME'])
+if not os.path.exists(db_dir) and db_dir:
     try:
-        os.makedirs('/data')
+        os.makedirs(db_dir)
     except:
         pass
 
@@ -131,9 +129,11 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+#modelo de usuario personalizado para auth
 AUTH_USER_MODEL = 'ms_auth.Usuario'
 
 
+#configuracion de rest framework y jwt
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -143,9 +143,10 @@ REST_FRAMEWORK = {
 
 from datetime import timedelta
 
+#configura los tiempos de los tokens desde el env
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=int(os.getenv('JWT_ACCESS_MINUTES', 60))),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=int(os.getenv('JWT_REFRESH_DAYS', 1))),
     'ROTATE_REFRESH_TOKENS': False,
     'BLACKLIST_AFTER_ROTATION': False,
     'UPDATE_LAST_LOGIN': False,

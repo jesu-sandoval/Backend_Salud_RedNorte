@@ -29,8 +29,12 @@ class UsuarioViewSet(viewsets.ModelViewSet):
             # Solo el administrador puede ver la lista de todos
             return [EsAdministrador()]
             
-        if self.action in ['retrieve', 'update', 'partial_update']:
-            # El administrador o el propio dueño pueden ver/editar
+        if self.action == 'retrieve':
+            # Permitir ver perfiles individuales de forma pública (para nombres de doctores)
+            return [permissions.AllowAny()]
+            
+        if self.action in ['update', 'partial_update']:
+            # Solo el administrador puede editar
             return [EsAdministrador()]
             
         if self.action == 'destroy':

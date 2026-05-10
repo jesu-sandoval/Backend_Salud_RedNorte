@@ -1,16 +1,7 @@
-"""
-ASGI config for Salud_RedNorte project.
-
-It exposes the ASGI callable as a module-level variable named ``application``.
-
-For more information on this file, see
-https://docs.djangoproject.com/en/6.0/howto/deployment/asgi/
-"""
-
 import os
-
 from django.core.asgi import get_asgi_application
 
+#configura los settings para el servidor asgi
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'Salud_RedNorte.settings')
 
 application = get_asgi_application()

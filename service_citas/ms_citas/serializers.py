@@ -25,7 +25,11 @@ class PersonalClinicoSerializer(serializers.ModelSerializer):
     def get_especialidades(self, obj):
         # Retorna la lista de especialidades asociadas
         return [
-            {"id": pe.especialidad.id, "nombre": pe.especialidad.nombre} 
+            {
+                "id": pe.especialidad.id, 
+                "nombre": pe.especialidad.nombre,
+                "descripcion": pe.especialidad.descripcion
+            } 
             for pe in obj.especialidades.all()
         ]
 
