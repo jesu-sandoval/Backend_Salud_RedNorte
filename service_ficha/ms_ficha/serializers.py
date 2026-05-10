@@ -30,7 +30,7 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
             for codigo in data['enfermedades']:
                 EnfermedadCie10.objects.get_or_create(
                     codigo=codigo,
-                    defaults={'descripcion': f'Enfermedad registrada: {codigo}', 'nivel_riesgo': 'PENDIENTE'}
+                    defaults={'descripcion': f'Enfermedad registrada: {codigo}', 'nivel_riesgo': 'PENDIENTE', 'peso_riesgo': 0}
                 )
         return super().to_internal_value(data)
 

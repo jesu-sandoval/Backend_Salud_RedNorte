@@ -8,19 +8,24 @@ class RolSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class UsuarioSerializer(serializers.ModelSerializer):
-    rol_nombre = serializers.ReadOnlyField(source='rol.nombre')
+    rol_nombre = serializers.SerializerMethodField()
     password = serializers.CharField(write_only=True)
+
+    def get_rol_nombre(self, obj):
+        return obj.rol.nombre if obj.rol else None
+
+    rol = serializers.PrimaryKeyRelatedField(queryset=Rol.objects.all(), required=False, allow_null=True)
 
     class Meta:
         model = Usuario
-        fields = ["id", "username", "password", "first_name", "last_name", "email", "rut", "telefono", "rol", "rol_nombre", "is_staff"]
+        fields = ["id", "username", "password", "first_name", "last_name", "email", "rut", "telefono", "fecha_nacimiento", "rol", "rol_nombre", "is_staff"]
+
+    def validate_rut(self, value):
+        return value.strip()
 
     def create(self, validated_data):
-        password = validated_data.pop('password')
-        usuario = Usuario(**validated_data)
-        usuario.set_password(password)
-        usuario.save()
-        return usuario
+        # Usamos create_user para que Django maneje correctamente el hashing y el USERNAME_FIELD
+        return Usuario.objects.create_user(**validated_data)
 
  
 

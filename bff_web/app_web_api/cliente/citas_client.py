@@ -4,8 +4,8 @@ from dotenv import load_dotenv
 #carga configuracion desde el env
 load_dotenv()
 CITAS_SERVICE_URL = os.getenv("CITAS_SERVICE_URL", "http://service-citas:8003/api/citas/")
-DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 3.0))
-LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 2.0))
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 10.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 5.0))
 
 async def get_citas_paciente(paciente_id: int, token: str = None):
     #obtiene las citas de un paciente especifico
@@ -160,4 +160,3 @@ async def atender_cita(cita_id: int, observaciones: str, receta: list, token: st
             return {"error": res.text, "status_code": res.status_code}
         except Exception as exc:
             return {"error": str(exc)}
-

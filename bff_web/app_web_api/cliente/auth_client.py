@@ -4,8 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv() 
 AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL")
-DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 3.0))
-LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 2.0))
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 10.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 5.0))
+REGISTRO_TIMEOUT = float(os.getenv("REGISTRO_TIMEOUT", 15.0))
 
 async def get_user_data(usuario_id: int, token: str = None):
     #obtiene la informacion basica de un usuario
@@ -25,13 +26,23 @@ async def crear_usuario(datos_usuario: dict):
         try:
             #registra un nuevo usuario en ms-auth
             registro_url = f"{AUTH_SERVICE_URL}usuario/"
-            response = await client.post(registro_url, json=datos_usuario, timeout=DEFAULT_TIMEOUT)
-            if response.status_code == 201:
-                return response.json()
+            response = await client.post(registro_url, json=datos_usuario, timeout=REGISTRO_TIMEOUT)
+            if 200 <= response.status_code < 300:
+                try:
+                    return response.json()
+                except:
+                    return {"id": None, "mensaje": "Creado pero respuesta no es JSON"}
             else:
-                return {"error": response.text, "status_code": response.status_code}
-        except httpx.RequestError as exc:
-            return {"error": str(exc)}
+                return {
+                    "error": response.text, 
+                    "status_code": response.status_code,
+                    "is_error_response": True
+                }
+        except Exception as exc:
+            return {
+                "error": f"Excepción de red ({type(exc).__name__}): {str(exc)}",
+                "status_code": 500
+            }
 
 async def login_usuario(credentials: dict):
     async with httpx.AsyncClient() as client:

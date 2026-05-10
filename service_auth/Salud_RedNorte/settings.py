@@ -75,22 +75,20 @@ TEMPLATES = [
 WSGI_APPLICATION = 'Salud_RedNorte.wsgi.application'
 
 
-#base de datos
-#https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+# Configuración de Base de Datos Dinámica (Soporta PostgreSQL/Supabase)
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.getenv('DATABASE_PATH', '/data/db.sqlite3'),
+        'ENGINE': os.getenv('DB_ENGINE', 'django.db.backends.sqlite3'),
+        'NAME': os.getenv('DB_NAME', os.getenv('DATABASE_PATH', BASE_DIR / 'db.sqlite3')),
+        'USER': os.getenv('DB_USER', ''),
+        'PASSWORD': os.getenv('DB_PASS', ''),
+        'HOST': os.getenv('DB_HOST', ''),
+        'PORT': os.getenv('DB_PORT', ''),
+        'OPTIONS': {
+            'sslmode': 'require',
+        },
     }
 }
-
-#asegura que exista la carpeta para la bd en docker
-db_dir = os.path.dirname(DATABASES['default']['NAME'])
-if not os.path.exists(db_dir) and db_dir:
-    try:
-        os.makedirs(db_dir)
-    except:
-        pass
 
 
 # Password validation

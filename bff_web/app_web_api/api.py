@@ -13,12 +13,12 @@ class PerfilMedicoSchema(Schema):
     citas: list = []
 
 class RegistroSchema(Schema):
-    username: str
-    password: str
-    first_name: str
-    last_name: str
-    email: str
-    rut: str
+    username: str = ""
+    password: str = ""
+    first_name: str = ""
+    last_name: str = ""
+    email: str = ""
+    rut: str = ""
     telefono: str = ""
     fecha_nacimiento: str = ""
 
@@ -76,7 +76,7 @@ async def get_cita_detalle(request, cita_id: int):
     async with __import__('httpx').AsyncClient() as client:
         try:
             # El router de ms-citas tiene el recurso en /citas/
-            r = await client.get(f"{url}citas/{cita_id}/", headers={"Authorization": token} if token else {}, timeout=3.0)
+            r = await client.get(f"{url}citas/{cita_id}/", headers={"Authorization": token} if token else {}, timeout=10.0)
             if r.status_code == 200:
                 return r.json()
             return api.create_response(request, {"error": "Cita no encontrada"}, status=404)
@@ -150,37 +150,76 @@ async def login(request, payload: LoginSchema):
 
 @api.post("/auth/registro")
 async def registrar_paciente(request, payload: RegistroSchema):
-    #creacion de el usuario en auth 
+    # 1. Creación del usuario en ms-auth
     datos = payload.dict()
-    user_res = await auth_client.crear_usuario(datos)
-    if "error" in user_res:
-        return api.create_response(request, {"error": "No se pudo registrar el usuario", "detalle": user_res}, status=400)
-    usuario_id = user_res.get("id")
-    #creacion de la ficha medica
-    if usuario_id:
-        ficha_res = await ficha_client.crear_ficha(usuario_id)
-        if "error" in ficha_res: 
-            pass # Continuamos para intentar loguear al usuario de todos modos
-
-    # AUTO-LOGIN para devolver el token JWT y mantener la sesión activa
-    credenciales = {"email": datos["email"], "password": datos["password"]}
-    login_res = await auth_client.login_usuario(credenciales)
+    import time
+    start_time = time.time()
     
-    if "error" not in login_res:
-        access_token = login_res.get("access")
-        refresh_token = login_res.get("refresh")
+    try:
+        print(f"DEBUG: [1/3] Iniciando creación de usuario para {datos.get('email')}...")
+        user_res = await auth_client.crear_usuario(datos)
+        print(f"DEBUG: [1/3] Usuario creado en {time.time() - start_time:.2f}s. Respuesta: {user_res}")
         
-        response = api.create_response(request, {
-            "mensaje": "Registro exitoso", 
-            "user": user_res, 
-            "access_token_para_decode": access_token
-        }, status=200)
-        
-        response.set_cookie("access_token", access_token, httponly=True, samesite="Lax", max_age=3600)
-        response.set_cookie("refresh_token", refresh_token, httponly=True, samesite="Lax", max_age=86400)
-        return response
+        if not user_res or "error" in user_res:
+            raw_error = user_res.get("error", "")
+            detalle = "Error desconocido"
+            if "already exists" in str(raw_error):
+                detalle = "Este usuario o RUT ya se encuentra registrado."
+            else:
+                detalle = str(raw_error)
 
-    return {"mensaje": "Registro exitoso", "user": user_res}
+            return api.create_response(request, {
+                "error": "Validación fallida", 
+                "mensaje": detalle,
+                "detalle_tecnico": raw_error
+            }, status=400)
+            
+        usuario_id = user_res.get("id")
+    except Exception as e:
+        print(f"EXCEPCIÓN EN REGISTRO BFF (Paso 1): {str(e)}")
+        return api.create_response(request, {"error": "Error de conexión con el servicio de autenticación", "detalle": str(e)}, status=500)
+
+    # 2. Creación de la ficha médica (Opcional/Secundario)
+    try:
+        if usuario_id:
+            print(f"DEBUG: [2/3] Creando ficha médica para ID {usuario_id}...")
+            f_start = time.time()
+            # Le damos un timeout corto para no bloquear el registro
+            ficha_res = await ficha_client.crear_ficha(usuario_id)
+            print(f"DEBUG: [2/3] Ficha médica procesada en {time.time() - f_start:.2f}s.")
+    except Exception as e:
+        print(f"AVISO: Error no crítico creando ficha: {str(e)}")
+
+    # 3. AUTO-LOGIN (Opcional/Secundario)
+    try:
+        print(f"DEBUG: [3/3] Intentando auto-login...")
+        l_start = time.time()
+        credenciales = {"email": datos.get("email"), "password": datos.get("password")}
+        login_res = await auth_client.login_usuario(credenciales)
+        print(f"DEBUG: [3/3] Auto-login procesado en {time.time() - l_start:.2f}s.")
+        
+        if "error" not in login_res:
+            access_token = login_res.get("access")
+            refresh_token = login_res.get("refresh")
+            
+            response = api.create_response(request, {
+                "mensaje": "Registro exitoso", 
+                "user": user_res, 
+                "access_token_para_decode": access_token
+            }, status=201)
+            
+            response.set_cookie("access_token", access_token, httponly=True, samesite="Lax", max_age=3600)
+            response.set_cookie("refresh_token", refresh_token, httponly=True, samesite="Lax", max_age=86400)
+            return response
+    except Exception as e:
+        print(f"AVISO: Error en auto-login: {str(e)}")
+
+    # Si llegamos aquí, el usuario se creó pero el login automático falló o fue lento
+    print(f"DEBUG: Registro completado con éxito parcial en {time.time() - start_time:.2f}s.")
+    return api.create_response(request, {
+        "mensaje": "Cuenta creada con éxito. Por favor, inicie sesión.", 
+        "user": user_res
+    }, status=201)
 
 @api.get("/citas/disponibilidad")
 async def consultar_disponibilidad(request, personal_id: int):
@@ -286,7 +325,7 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
             # 1. Obtener o crear Ficha Médica
             ficha_id = None
             try:
-                r_get = await client.get(f"{base_url}ficha/?usuario_id={datos['paciente_id']}", headers=internal_headers, timeout=3.0)
+                r_get = await client.get(f"{base_url}ficha/?usuario_id={datos['paciente_id']}", headers=internal_headers, timeout=10.0)
                 if r_get.status_code == 200:
                     fichas = r_get.json()
                     if isinstance(fichas, list) and len(fichas) > 0:
@@ -296,11 +335,11 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
             
             if not ficha_id:
                 try:
-                    r_create = await client.post(f"{base_url}ficha/", json={"usuario_id": datos['paciente_id']}, headers=internal_headers, timeout=3.0)
+                    r_create = await client.post(f"{base_url}ficha/", json={"usuario_id": datos['paciente_id']}, headers=internal_headers, timeout=10.0)
                     if r_create.status_code == 201:
                         ficha_id = r_create.json().get("id")
                     elif r_create.status_code == 400:
-                        r_retry = await client.get(f"{base_url}ficha/?usuario_id={datos['paciente_id']}", headers=internal_headers, timeout=3.0)
+                        r_retry = await client.get(f"{base_url}ficha/?usuario_id={datos['paciente_id']}", headers=internal_headers, timeout=10.0)
                         if r_retry.status_code == 200:
                             fichas = r_retry.json()
                             if isinstance(fichas, list) and len(fichas) > 0:
@@ -318,7 +357,7 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
                 alg_str = str(alg)
                 if not alg_str.isdigit():
                     try:
-                        r_alg = await client.post(f"{base_url}alergia/", json={"nombre": alg_str, "tipo": "ALIMENTARIA"}, headers=internal_headers, timeout=2.0)
+                        r_alg = await client.post(f"{base_url}alergia/", json={"nombre": alg_str, "tipo": "ALIMENTARIA"}, headers=internal_headers, timeout=5.0)
                         if r_alg.status_code in [200, 201]:
                             alergias_ids.append(r_alg.json().get("id"))
                     except: pass
@@ -334,7 +373,7 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
 
             # 3. Guardar en ms-ficha
             print(f"DEBUG: Sincronizando ficha {ficha_id} -> {ficha_payload}")
-            r_patch = await client.patch(f"{base_url}ficha/{ficha_id}/", json=ficha_payload, headers=internal_headers, timeout=5.0)
+            r_patch = await client.patch(f"{base_url}ficha/{ficha_id}/", json=ficha_payload, headers=internal_headers, timeout=10.0)
             
             if r_patch.status_code not in [200, 201, 204]:
                 print(f"FALLO MS-FICHA ({r_patch.status_code}): {r_patch.text}")
@@ -353,7 +392,7 @@ async def listar_medicamentos(request):
     url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
     async with __import__('httpx').AsyncClient() as client:
         try:
-            r = await client.get(f"{url}medicamento/", timeout=3.0)
+            r = await client.get(f"{url}medicamento/", timeout=10.0)
             if r.status_code == 200:
                 return r.json()
             return []
@@ -368,7 +407,7 @@ async def listar_enfermedades(request):
     async with __import__('httpx').AsyncClient() as client:
         try:
             # la ruta correcta en ms-ficha es /enfermedades/
-            r = await client.get(f"{url}enfermedades/", timeout=3.0)
+            r = await client.get(f"{url}enfermedades/", timeout=10.0)
             if r.status_code == 200:
                 return r.json()
             return []
@@ -382,7 +421,7 @@ async def listar_alergias(request):
     url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
     async with __import__('httpx').AsyncClient() as client:
         try:
-            r = await client.get(f"{url}alergia/", timeout=3.0)
+            r = await client.get(f"{url}alergia/", timeout=10.0)
             if r.status_code == 200:
                 return r.json()
             return []

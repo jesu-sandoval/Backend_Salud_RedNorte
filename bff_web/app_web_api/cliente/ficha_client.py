@@ -6,8 +6,8 @@ load_dotenv()
 
 #URL del microservicio de fichas
 FICHA_SERVICE_URL = os.getenv("FICHA_SERVICE_URL")
-DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 3.0))
-LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 2.0))
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 10.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 5.0))
 
 async def get_ficha_data(usuario_id: int, token: str = None):
     async with httpx.AsyncClient() as client:

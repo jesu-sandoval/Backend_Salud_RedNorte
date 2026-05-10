@@ -12,6 +12,9 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 
+# Build paths inside the project like this: BASE_DIR / 'subdir'.
+BASE_DIR = Path(__file__).resolve().parent.parent
+
 import os
 from dotenv import load_dotenv
 
@@ -71,22 +74,20 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 
-#base de datos
-#https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+# Configuración de Base de Datos Dinámica
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.getenv('DATABASE_PATH', '/data/db.sqlite3'),
+        'ENGINE': os.getenv('DB_ENGINE', 'django.db.backends.sqlite3'),
+        'NAME': os.getenv('DB_NAME', os.getenv('DATABASE_PATH', BASE_DIR / 'db.sqlite3')),
+        'USER': os.getenv('DB_USER', ''),
+        'PASSWORD': os.getenv('DB_PASS', ''),
+        'HOST': os.getenv('DB_HOST', ''),
+        'PORT': os.getenv('DB_PORT', ''),
+        'OPTIONS': {
+            'sslmode': 'require',
+        },
     }
 }
-
-#asegura que exista el directorio para la bd
-db_dir = os.path.dirname(DATABASES['default']['NAME'])
-if not os.path.exists(db_dir) and db_dir:
-    try:
-        os.makedirs(db_dir)
-    except:
-        pass
 
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
