@@ -31,6 +31,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def get_token(cls, user):
         token = super().get_token(user)
         token['rut'] = user.rut
+        token['name'] = f"{user.first_name} {user.last_name}"
         if user.rol:
             token['rol'] = user.rol.nombre
         else:

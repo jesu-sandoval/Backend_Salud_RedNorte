@@ -86,6 +86,15 @@ class Cita(models.Model):
     observaciones_medicas = models.TextField(null=True, blank=True, help_text="Descripción del procedimiento")
     receta_digital = models.JSONField(null=True, blank=True, help_text="Lista de medicamentos recetados e indicaciones")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['personal', 'fecha_cita', 'hora_cita'],
+                name='unique_cita_bloque',
+                condition=~models.Q(estado='cancelada')
+            )
+        ]
     
     def __str__(self):
         return f"Cita {self.id} - Paciente ID: {self.paciente_id} - Estado: {self.estado}"

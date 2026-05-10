@@ -17,6 +17,7 @@ class FichaMedica(models.Model):
     peso = models.FloatField(help_text='Peso en kilos', null=True, blank=True)
     altura = models.FloatField(help_text='Altura en centímetros', null=True, blank=True)
     antecedentes_familiares = models.TextField(null=True, blank=True)
+    antecedentes_personales = models.TextField(null=True, blank=True)
     
     alergias = models.ManyToManyField('Alergia', blank=True, related_name='fichas_asociadas')
     enfermedades = models.ManyToManyField('EnfermedadCie10', blank=True, related_name='fichas_asociadas')

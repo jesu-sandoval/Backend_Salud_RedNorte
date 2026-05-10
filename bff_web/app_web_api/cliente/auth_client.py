@@ -9,7 +9,7 @@ async def get_user_data(usuario_id: int, token: str = None):
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            response = await client.get(f"{AUTH_SERVICE_URL}{usuario_id}/", headers=headers, timeout=2.0)
+            response = await client.get(f"{AUTH_SERVICE_URL}usuario/{usuario_id}/", headers=headers, timeout=2.0)
             if response.status_code == 200:
                 return response.json()
             return None
@@ -35,7 +35,14 @@ async def login_usuario(credentials: dict):
         try: 
             # Aseguramos que apunte a /api/auth/login/
             login_url = f"{AUTH_SERVICE_URL}login/"
-            response = await client.post(login_url, json=credentials, timeout=3.0)
+            email_val = (credentials.get("email") or "").strip()
+            # Enviamos ambos para máxima compatibilidad con SimpleJWT y backends custom
+            payload = {
+                "username": email_val,
+                "email": email_val,
+                "password": credentials.get("password")
+            }
+            response = await client.post(login_url, json=payload, timeout=3.0)
             if response.status_code == 200:
                 return response.json()
             else:

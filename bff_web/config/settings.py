@@ -34,10 +34,9 @@ load_dotenv()
 ALLOWED_HOSTS = ['*']
 
 #keemos de la variable de entorno 
-cors_env = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
-CORS_ALLOWED_ORIGINS = [origen.strip() for origen in cors_env.split(",")]
-
+CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
+
 # Application definition
 
 INSTALLED_APPS = [

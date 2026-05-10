@@ -54,6 +54,7 @@ class BloqueAtencionSerializer(serializers.ModelSerializer):
 class CitaSerializer(serializers.ModelSerializer):
     sucursal_nombre = serializers.ReadOnlyField(source='sucursal.nombre')
     procedimiento_nombre = serializers.ReadOnlyField(source='procedimiento_tipo.nombre')
+    especialidad_nombre = serializers.ReadOnlyField(source='procedimiento_tipo.especialidad.nombre')
     
     class Meta:
         model = Cita
