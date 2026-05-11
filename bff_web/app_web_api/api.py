@@ -2,6 +2,7 @@ from ninja import NinjaAPI, Schema
 from ninja.responses import Response
 from .services.profile_orchestrator import obtener_perfil_medico_completo
 from .cliente import citas_client, auth_client, ficha_client
+from .cliente.utils import extract_results
 class PacienteSchema(Schema):
     nombre: str = ""
     rut: str = ""
@@ -74,8 +75,7 @@ async def get_cita_detalle(request, cita_id: int):
     import os
     url = os.getenv("CITAS_SERVICE_URL") or "http://service-citas:8003/api/citas/"
     async with __import__('httpx').AsyncClient() as client:
-        try:
-            # El router de ms-citas tiene el recurso en /citas/
+        try: 
             r = await client.get(f"{url}citas/{cita_id}/", headers={"Authorization": token} if token else {}, timeout=10.0)
             if r.status_code == 200:
                 return r.json()
@@ -178,43 +178,42 @@ async def registrar_paciente(request, payload: RegistroSchema):
     except Exception as e:
         print(f"EXCEPCIÓN EN REGISTRO BFF (Paso 1): {str(e)}")
         return api.create_response(request, {"error": "Error de conexión con el servicio de autenticación", "detalle": str(e)}, status=500)
-
-    # 2. Creación de la ficha médica (Opcional/Secundario)
+ 
     try:
         if usuario_id:
-            print(f"DEBUG: [2/3] Creando ficha médica para ID {usuario_id}...")
-            f_start = time.time()
-            # Le damos un timeout corto para no bloquear el registro
-            ficha_res = await ficha_client.crear_ficha(usuario_id)
-            print(f"DEBUG: [2/3] Ficha médica procesada en {time.time() - f_start:.2f}s.")
-    except Exception as e:
-        print(f"AVISO: Error no crítico creando ficha: {str(e)}")
-
-    # 3. AUTO-LOGIN (Opcional/Secundario)
-    try:
-        print(f"DEBUG: [3/3] Intentando auto-login...")
-        l_start = time.time()
-        credenciales = {"email": datos.get("email"), "password": datos.get("password")}
-        login_res = await auth_client.login_usuario(credenciales)
-        print(f"DEBUG: [3/3] Auto-login procesado en {time.time() - l_start:.2f}s.")
-        
-        if "error" not in login_res:
-            access_token = login_res.get("access")
-            refresh_token = login_res.get("refresh")
+            import asyncio
+            print(f"DEBUG: [2/3] Ejecutando ficha y login en paralelo...")
+            p_start = time.time()
             
-            response = api.create_response(request, {
-                "mensaje": "Registro exitoso", 
-                "user": user_res, 
-                "access_token_para_decode": access_token
-            }, status=201)
+            credenciales = {"email": datos.get("email"), "password": datos.get("password")}
             
-            response.set_cookie("access_token", access_token, httponly=True, samesite="Lax", max_age=3600)
-            response.set_cookie("refresh_token", refresh_token, httponly=True, samesite="Lax", max_age=86400)
-            return response
+            # Lanzamos ambas tareas y esperamos
+            tasks = [
+                ficha_client.crear_ficha(usuario_id),
+                auth_client.login_usuario(credenciales)
+            ]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            
+            ficha_res = results[0] if not isinstance(results[0], Exception) else {"error": str(results[0])}
+            login_res = results[1] if not isinstance(results[1], Exception) else {"error": str(results[1])}
+            
+            print(f"DEBUG: [2/3] Tareas paralelas finalizadas en {time.time() - p_start:.2f}s.")
+            
+            if "error" not in login_res:
+                access_token = login_res.get("access")
+                refresh_token = login_res.get("refresh")
+                
+                response = api.create_response(request, {
+                    "mensaje": "Registro exitoso", 
+                    "user": user_res, 
+                    "access_token_para_decode": access_token
+                }, status=201)
+                
+                response.set_cookie("access_token", access_token, httponly=True, samesite="Lax", max_age=3600)
+                response.set_cookie("refresh_token", refresh_token, httponly=True, samesite="Lax", max_age=86400)
+                return response
     except Exception as e:
-        print(f"AVISO: Error en auto-login: {str(e)}")
-
-    # Si llegamos aquí, el usuario se creó pero el login automático falló o fue lento
+        print(f"AVISO: Error en flujo paralelo de registro: {str(e)}") 
     print(f"DEBUG: Registro completado con éxito parcial en {time.time() - start_time:.2f}s.")
     return api.create_response(request, {
         "mensaje": "Cuenta creada con éxito. Por favor, inicie sesión.", 
@@ -256,10 +255,7 @@ async def dashboard_medico(request, medico_id: int):
         if u_data:
             pacientes_map[p_id] = {
                 "nombre": f"{u_data.get('first_name', '')} {u_data.get('last_name', '')}".strip() or u_data.get('username'),
-                "email_auth": u_data.get('email'),
-                "rut_auth": u_data.get('rut')
-            }
-    
+                "email_auth": u_data.get('email'), "rut_auth": u_data.get('rut') }
     comp_count = 0
     pend_count = 0
 
@@ -268,7 +264,6 @@ async def dashboard_medico(request, medico_id: int):
         c["paciente"] = c.get("nombre_contacto") or p_info.get("nombre", f"Paciente #{c.get('paciente_id')}")
         c["rut"] = c.get("rut_contacto") or p_info.get("rut_auth", "---")
         c["email"] = c.get("email_contacto") or p_info.get("email_auth", "---")
-        
         if c.get("estado") == "completada":
             comp_count += 1
         elif c.get("estado") in ["pendiente_confirmacion", "reservada"]:
@@ -298,21 +293,14 @@ class AtenderCitaSchema(Schema):
 @api.patch("/citas/atender/{cita_id}")
 async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
     token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
-    datos = payload.dict()
-
-    # Llamar al endpoint con validación de ventana horaria en backend
-    cita_res = await citas_client.atender_cita(
-        cita_id, datos["observaciones_medicas"], datos["receta_digital"],
-        token, completar=datos.get("completar", True)
-    )
+    datos = payload.dict() 
+    cita_res = await citas_client.atender_cita( cita_id, datos["observaciones_medicas"], datos["receta_digital"], token, completar=datos.get("completar", True) )
 
     if "error" in cita_res:
         status_code = cita_res.get("status_code", 400)
         if status_code == 403:
             return Response({"error": cita_res["error"]}, status=403)
-        return Response({"error": "No se pudo actualizar la cita", "detalle": cita_res}, status=400)
-
-    # Integración REAL y persistencia en FichaMedica
+        return Response({"error": "No se pudo actualizar la cita", "detalle": cita_res}, status=400) 
     import os
     base_url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
     # Lógica de sincronización clínica
@@ -394,7 +382,7 @@ async def listar_medicamentos(request):
         try:
             r = await client.get(f"{url}medicamento/", timeout=10.0)
             if r.status_code == 200:
-                return r.json()
+                return extract_results(r.json())
             return []
         except Exception:
             return []
@@ -409,7 +397,7 @@ async def listar_enfermedades(request):
             # la ruta correcta en ms-ficha es /enfermedades/
             r = await client.get(f"{url}enfermedades/", timeout=10.0)
             if r.status_code == 200:
-                return r.json()
+                return extract_results(r.json())
             return []
         except Exception:
             return []
@@ -423,7 +411,7 @@ async def listar_alergias(request):
         try:
             r = await client.get(f"{url}alergia/", timeout=10.0)
             if r.status_code == 200:
-                return r.json()
+                return extract_results(r.json())
             return []
         except Exception:
             return []

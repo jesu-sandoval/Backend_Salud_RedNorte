@@ -3,11 +3,12 @@ import os
 from dotenv import load_dotenv
 
 load_dotenv()
+from .utils import extract_results
 
 #URL del microservicio de fichas
 FICHA_SERVICE_URL = os.getenv("FICHA_SERVICE_URL")
-DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 10.0))
-LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 5.0))
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 20.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 15.0))
 
 async def get_ficha_data(usuario_id: int, token: str = None):
     async with httpx.AsyncClient() as client:
@@ -18,7 +19,7 @@ async def get_ficha_data(usuario_id: int, token: str = None):
             response = await client.get(ficha_url, headers=headers, timeout=LIST_TIMEOUT)
             
             if response.status_code == 200:
-                data = response.json()
+                data = extract_results(response.json())
                 if isinstance(data, list) and len(data) > 0:
                     return data[0]
                 return data  
@@ -49,7 +50,7 @@ async def actualizar_ficha_enfermedades(usuario_id: int, nuevas_enfermedades: li
             res_ficha = await client.get(ficha_list_url, headers=headers, timeout=LIST_TIMEOUT)
             if res_ficha.status_code != 200:
                 return {"error": "Ficha no encontrada para actualizar"}
-            data = res_ficha.json()
+            data = extract_results(res_ficha.json())
             ficha = data[0] if isinstance(data, list) and len(data) > 0 else data
             ficha_id = ficha.get("id")
             if not ficha_id:

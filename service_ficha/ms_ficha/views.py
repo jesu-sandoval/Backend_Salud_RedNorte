@@ -46,13 +46,13 @@ class AlergiaViewSet(viewsets.ModelViewSet):
     authentication_classes = []
 
 class FichaViewSet(viewsets.ModelViewSet):
-    queryset = FichaMedica.objects.all()
+    queryset = FichaMedica.objects.prefetch_related('alergias', 'enfermedades').all()
     serializer_class = FichaMedicaSerializer
     permission_classes = []
     authentication_classes = []
 
     def get_queryset(self):
-        queryset = FichaMedica.objects.all()
+        queryset = self.queryset
         u_id = self.request.query_params.get('usuario_id')
         if u_id:
             queryset = queryset.filter(usuario_id=u_id)
@@ -90,7 +90,7 @@ class FichaViewSet(viewsets.ModelViewSet):
     # Eliminado get_permissions para permitir acceso abierto desde BFF
 
 class logAccesoViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = LogAccesoFicha.objects.all()
+    queryset = LogAccesoFicha.objects.select_related('ficha').all()
     serializer_class = LogAccesoFichaSerializer  
     permission_classes = []
     authentication_classes = []

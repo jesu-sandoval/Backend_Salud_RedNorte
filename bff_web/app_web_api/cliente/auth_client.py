@@ -4,9 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv() 
 AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL")
-DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 10.0))
-LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 5.0))
-REGISTRO_TIMEOUT = float(os.getenv("REGISTRO_TIMEOUT", 15.0))
+DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 20.0))
+LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 15.0))
+REGISTRO_TIMEOUT = float(os.getenv("REGISTRO_TIMEOUT", 25.0))
 
 async def get_user_data(usuario_id: int, token: str = None):
     #obtiene la informacion basica de un usuario

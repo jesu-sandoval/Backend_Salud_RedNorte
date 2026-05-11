@@ -18,7 +18,7 @@ class Especialidad(models.Model):
         return self.nombre
 
 class PersonalClinico(models.Model):
-    usuario_id = models.IntegerField(help_text="ID del usuario en service_auth")
+    usuario_id = models.IntegerField(db_index=True, help_text="ID del usuario en service_auth")
     sucursal = models.ForeignKey(Sucursal, on_delete=models.CASCADE, related_name='personal')
     registro_profesional = models.CharField(max_length=50)
     activo = models.BooleanField(default=True)
@@ -53,7 +53,7 @@ class BloqueAtencion(models.Model):
     personal = models.ForeignKey(PersonalClinico, on_delete=models.CASCADE, related_name='bloques_atencion')
     sucursal = models.ForeignKey(Sucursal, on_delete=models.CASCADE)
     especialidad = models.ForeignKey(Especialidad, on_delete=models.CASCADE)
-    fecha = models.DateField(help_text="Fecha específica de apertura de agenda")
+    fecha = models.DateField(db_index=True, help_text="Fecha específica de apertura de agenda")
     hora_inicio = models.TimeField()
     hora_fin = models.TimeField()
     
@@ -79,9 +79,9 @@ class Cita(models.Model):
         ('pendiente_confirmacion', 'Pendiente de Confirmación'),]
     sucursal = models.ForeignKey(Sucursal, on_delete=models.CASCADE)
     personal = models.ForeignKey(PersonalClinico, on_delete=models.CASCADE)
-    paciente_id = models.IntegerField(help_text="ID del paciente en service_auth")
+    paciente_id = models.IntegerField(db_index=True, help_text="ID del paciente en service_auth")
     procedimiento_tipo = models.ForeignKey(ProcedimientoTipo, on_delete=models.CASCADE)
-    fecha_cita = models.DateField()
+    fecha_cita = models.DateField(db_index=True)
     hora_cita = models.TimeField()
     email_contacto = models.EmailField(null=True, blank=True, help_text="Correo para notificaciones de esta cita")
     telefono_contacto = models.CharField(max_length=20, null=True, blank=True, help_text="Teléfono para notificaciones de esta cita")
@@ -120,7 +120,7 @@ class ListaEspera(models.Model):
         ('completada', 'Completada'),
         ('expirada', 'Expirada'),
     ]
-    paciente_id = models.IntegerField()
+    paciente_id = models.IntegerField(db_index=True)
     especialidad = models.ForeignKey(Especialidad, on_delete=models.CASCADE)
     procedimiento_tipo = models.ForeignKey(ProcedimientoTipo, on_delete=models.SET_NULL, null=True, blank=True)
     medico_preferido = models.ForeignKey(PersonalClinico, on_delete=models.SET_NULL, null=True, blank=True)

@@ -74,7 +74,7 @@ class LogAccesoFicha(models.Model):
         ('EDITAR', 'Modificación'),
         ('ELIMINAR', 'Eliminación'),
     ]
-    usuario_id = models.IntegerField()
+    usuario_id = models.IntegerField(db_index=True)
     accion = models.CharField(max_length=10, choices=ACCIONES, default='VER') 
     ficha = models.ForeignKey(FichaMedica, on_delete=models.CASCADE)
     fecha_hora_acceso = models.DateTimeField(auto_now_add=True)

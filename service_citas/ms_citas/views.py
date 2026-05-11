@@ -26,7 +26,7 @@ class EspecialidadViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.AllowAny]
 
 class PersonalClinicoViewSet(viewsets.ModelViewSet):
-    queryset = PersonalClinico.objects.all()
+    queryset = PersonalClinico.objects.select_related('sucursal').prefetch_related('especialidades__especialidad').all()
     serializer_class = PersonalClinicoSerializer
     permission_classes = [permissions.AllowAny]
 
@@ -47,19 +47,19 @@ class HorarioViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.AllowAny]
 
 class BloqueAtencionViewSet(viewsets.ModelViewSet):
-    queryset = BloqueAtencion.objects.all()
+    queryset = BloqueAtencion.objects.select_related('personal', 'sucursal', 'especialidad').all()
     serializer_class = BloqueAtencionSerializer
     permission_classes = [permissions.AllowAny]
 
 
 class CitaViewSet(viewsets.ModelViewSet):
-    queryset = Cita.objects.all()
+    queryset = Cita.objects.select_related('sucursal', 'procedimiento_tipo__especialidad', 'personal').all()
     serializer_class = CitaSerializer
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
     def get_queryset(self):
-        queryset = Cita.objects.all()
+        queryset = self.queryset
         personal_id = self.request.query_params.get('personal_id')
         if personal_id:
             queryset = queryset.filter(personal_id=personal_id)
