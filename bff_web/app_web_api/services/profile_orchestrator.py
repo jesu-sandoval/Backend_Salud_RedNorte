@@ -3,19 +3,19 @@ from ..cliente import auth_client, ficha_client, citas_client
 
 async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
  
-    #lanzamos las TRES tareas simultaneamente 
+    #busca datos en paralelo
     auth_task = auth_client.get_user_data(usuario_id, token)
     ficha_task = ficha_client.get_ficha_data(usuario_id, token)
     citas_task = citas_client.get_citas_paciente(usuario_id, token)
 
-    #esperamos los resultados de todas
+    #espera resultados
     user_data, ficha_data, citas_data = await asyncio.gather(auth_task, ficha_task, citas_task)
 
-    #si alguno falla, manejamos la respuesta elegante 
+    #revisa si hay error
     if not user_data:
         return {"error": "No se pudo obtener información del usuario"}
 
-    #combinamos y adaptamos los datos para el Frontend
+    #une datos para el front
     return {
         "id_usuario": usuario_id,
         "paciente": {

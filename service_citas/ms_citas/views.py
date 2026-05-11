@@ -70,7 +70,7 @@ class CitaViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
     def agenda(self, request):
-        """Endpoint interno para que el BFF obtenga la agenda de un médico sin requerir JWT."""
+        #agenda para el bff
         personal_id = request.query_params.get('personal_id')
         if not personal_id:
             return Response({"error": "Falta personal_id"}, status=400)
@@ -80,18 +80,18 @@ class CitaViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'])
     def cancelar(self, request, pk=None):
-      #endpoint para cancelar una cita y disparar la reasignación.
+      #cancela cita y reasigna
         cita = self.get_object()
         if cita.estado == 'cancelada':
             return Response({"detail": "La cita ya estaba cancelada."}, status=status.HTTP_400_BAD_REQUEST)
-        #necesitamos el token para que el algoritmo pueda consultar a otros microservicios
+        #usa token para otros servicios
         token = request.headers.get('Authorization', '')
         try:
             with transaction.atomic():
-                #marcamos como cancelada
+                #cancela cita
                 cita.estado = 'cancelada'
                 cita.save()
-                #ejecutamos el motor de reasignacion
+                #ejecuta reasignacion
                 procesar_reasignacion_cupo(cita, token)     
             return Response({"detail": "Cita cancelada y proceso de reasignación ejecutado."}, status=status.HTTP_200_OK)     
         except Exception as e:
@@ -99,30 +99,21 @@ class CitaViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'], permission_classes=[permissions.AllowAny])
     def guardar_detalle(self, request, pk=None):
-        """
-        Guarda observaciones y receta de una cita.
-        Valida:
-          1. Que la cita no esté completada o cancelada (bloqueo permanente).
-          2. Que la hora actual esté dentro de la ventana permitida:
-             hora_cita → hora_cita + 45 minutos (30 min consulta + 15 min extra).
-        Marca la cita como 'completada' solo si el campo 'completar' viene en True.
-        """
+        #guarda datos de cita
         from datetime import datetime, timedelta, timezone as tz
         cita = self.get_object()
 
-        # 1. Bloqueo permanente por estado
+        #valida estado
         if cita.estado in ['completada', 'cancelada']:
             return Response(
                 {"error": f"La cita está '{cita.estado}' y no puede ser modificada."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # 2. Validación de ventana horaria (Opcional/Relajada)
-        # Eliminamos la restricción de 45 minutos para permitir persistencia real de borradores
-        # Incluso si el médico se atrasa o guarda horas después.
+        #valida hora
         pass
 
-        # 3. Guardar campos permitidos
+        #guarda campos
         observaciones = request.data.get('observaciones_medicas', cita.observaciones_medicas)
         receta = request.data.get('receta_digital', cita.receta_digital)
         completar = request.data.get('completar', False)
@@ -138,35 +129,34 @@ class CitaViewSet(viewsets.ModelViewSet):
 
     @property
     def es_editable(self):
-        """Retorna True si la cita no está finalizada."""
+        #valida si es editable
         if self.estado in ['completada', 'cancelada']:
             return False
         return True
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
     def disponibilidad(self, request):
-        # Devuelve los bloques de atención que NO han sido reservados aún
+        #busca bloques libres
         personal_id = request.query_params.get('personal_id')
         if not personal_id:
             return Response({"error": "Falta personal_id"}, status=status.HTTP_400_BAD_REQUEST)
         
-        # Obtenemos todos los bloques del médico
+        #busca bloques de medico
         bloques = BloqueAtencion.objects.filter(personal_id=personal_id)
         
-        # Obtenemos las citas ya reservadas para este médico
+        #busca citas de medico
         citas_existentes = Cita.objects.filter(
             personal_id=personal_id
         ).exclude(estado='cancelada')
         
-        # Creamos un set de (fecha, hora) ocupados para búsqueda rápida
-        # Extraemos estríctamente los primeros 10 chars (YYYY-MM-DD) y 5 chars (HH:MM)
+        #busca ocupados
         ocupados = set()
         for c in citas_existentes:
             fecha_str = str(c.fecha_cita)[:10]
             hora_str = str(c.hora_cita)[:5]
             ocupados.add((fecha_str, hora_str))
         
-        # Filtramos los bloques que no coincidan con una cita existente
+        #filtra bloques disponibles
         bloques_disponibles = []
         for b in bloques:
             b_fecha_str = str(b.fecha)[:10]

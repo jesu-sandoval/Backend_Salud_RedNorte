@@ -9,7 +9,7 @@ LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 15.0))
 REGISTRO_TIMEOUT = float(os.getenv("REGISTRO_TIMEOUT", 25.0))
 
 async def get_user_data(usuario_id: int, token: str = None):
-    #obtiene la informacion basica de un usuario
+    #busca datos de usuario
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
@@ -24,7 +24,7 @@ async def get_user_data(usuario_id: int, token: str = None):
 async def crear_usuario(datos_usuario: dict):
     async with httpx.AsyncClient() as client:
         try:
-            #registra un nuevo usuario en ms-auth
+            #crea usuario en auth
             registro_url = f"{AUTH_SERVICE_URL}usuario/"
             response = await client.post(registro_url, json=datos_usuario, timeout=REGISTRO_TIMEOUT)
             if 200 <= response.status_code < 300:
@@ -47,16 +47,16 @@ async def crear_usuario(datos_usuario: dict):
 async def login_usuario(credentials: dict):
     async with httpx.AsyncClient() as client:
         try: 
-            # Aseguramos que apunte a /api/auth/login/
+            #usa ruta de login
             login_url = f"{AUTH_SERVICE_URL}login/"
             email_val = (credentials.get("email") or "").strip()
-            # Enviamos ambos para máxima compatibilidad con SimpleJWT y backends custom
+            #envia datos de login
             payload = {
                 "username": email_val,
                 "email": email_val,
                 "password": credentials.get("password")
             }
-            #inicia sesion y obtiene el token jwt
+            #login y genera token
             response = await client.post(login_url, json=payload, timeout=DEFAULT_TIMEOUT)
             if response.status_code == 200:
                 return response.json()

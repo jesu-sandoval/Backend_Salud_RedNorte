@@ -60,7 +60,7 @@ class BloqueAtencion(models.Model):
     def clean(self):
         from django.core.exceptions import ValidationError
         if self.personal_id and self.especialidad_id:
-            # Validamos que la especialidad pertenezca al personal seleccionado
+            #valida especialidad del medico
             tiene_especialidad = self.personal.especialidades.filter(especialidad=self.especialidad).exists()
             if not tiene_especialidad:
                 raise ValidationError({"especialidad": "La especialidad seleccionada no está asociada a este médico."})
@@ -106,10 +106,7 @@ class Cita(models.Model):
 
     @property
     def es_editable(self):
-        """
-        Retorna True si la cita no está finalizada (ni completada ni cancelada).
-        La validación exacta de la hora se puede hacer en la capa de negocio (Views/Services).
-        """
+        #valida si cita es editable
         if self.estado in ['completada', 'cancelada']:
             return False
         return True

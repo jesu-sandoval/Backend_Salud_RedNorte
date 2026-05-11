@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 from .utils import extract_results
 
-#URL del microservicio de fichas
+#url servicio fichas
 FICHA_SERVICE_URL = os.getenv("FICHA_SERVICE_URL")
 DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 20.0))
 LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 15.0))
@@ -14,7 +14,7 @@ async def get_ficha_data(usuario_id: int, token: str = None):
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            #obtiene los datos medicos del paciente
+            #busca datos medicos
             ficha_url = f"{FICHA_SERVICE_URL}ficha/?usuario_id={usuario_id}"
             response = await client.get(ficha_url, headers=headers, timeout=LIST_TIMEOUT)
             
@@ -31,7 +31,7 @@ async def get_ficha_data(usuario_id: int, token: str = None):
 async def crear_ficha(usuario_id: int):
     async with httpx.AsyncClient() as client:
         try:
-            #crea una nueva ficha medica vacia
+            #crea ficha vacia
             registro_url = f"{FICHA_SERVICE_URL}ficha/"
             response = await client.post(registro_url, json={"usuario_id": usuario_id}, timeout=DEFAULT_TIMEOUT)
             if response.status_code == 201:
@@ -45,7 +45,7 @@ async def actualizar_ficha_enfermedades(usuario_id: int, nuevas_enfermedades: li
     async with httpx.AsyncClient() as client:
         try:
             headers = {"Authorization": token} if token else {}
-            #busca la ficha y la actualiza con nuevas enfermedades
+            #busca y actualiza ficha
             ficha_list_url = f"{FICHA_SERVICE_URL}ficha/?usuario_id={usuario_id}"
             res_ficha = await client.get(ficha_list_url, headers=headers, timeout=LIST_TIMEOUT)
             if res_ficha.status_code != 200:
@@ -58,7 +58,7 @@ async def actualizar_ficha_enfermedades(usuario_id: int, nuevas_enfermedades: li
             enfermedades_actuales = ficha.get("enfermedades", [])
             enfermedades_final = list(set(enfermedades_actuales + nuevas_enfermedades))
             
-            #guarda los cambios en el servidor
+            #guarda cambios
             patch_url = f"{FICHA_SERVICE_URL}ficha/{ficha_id}/"
             res_patch = await client.patch(patch_url, json={"enfermedades": enfermedades_final}, headers=headers, timeout=DEFAULT_TIMEOUT)
             if res_patch.status_code in [200, 204]:

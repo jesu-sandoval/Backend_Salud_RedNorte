@@ -24,7 +24,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def create(self, validated_data):
-        # Usamos create_user para que Django maneje correctamente el hashing y el USERNAME_FIELD
+        #crea usuario con hash
         return Usuario.objects.create_user(**validated_data)
 
  

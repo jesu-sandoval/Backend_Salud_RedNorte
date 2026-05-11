@@ -4,40 +4,32 @@ from django.shortcuts import render
 
 from rest_framework import viewsets, permissions
 from .models import Alergia, FichaMedica, LogAccesoFicha, Medicamento, EnfermedadCie10
-from .serializers import AlergiaSerializer, FichaMedicaSerializer, LogAccesoFichaSerializer
+from .serializers import (
+    AlergiaSerializer, FichaMedicaSerializer, LogAccesoFichaSerializer,
+    MedicamentoSerializer, EnfermedadCie10Serializer
+)
 from rest_framework.response import Response
 from .permissions import EsPersonalAutorizado
 
 
 class MedicamentoViewSet(viewsets.ReadOnlyModelViewSet):
-    """Lista de medicamentos disponibles (sin autenticación, uso interno del BFF)."""
+    #lista medicamentos
     queryset = Medicamento.objects.all()
+    serializer_class = MedicamentoSerializer
     permission_classes = [permissions.AllowAny]
-
-    def list(self, request, *args, **kwargs):
-        return Response([
-            {"id": m.id, "nombre": m.nombre, "principio_activo": m.principio_activo, "presentacion": m.presentacion}
-            for m in self.queryset
-        ])
 
 
 class EnfermedadCie10ViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = EnfermedadCie10.objects.all()
-    permission_classes = []
-    authentication_classes = []
+    serializer_class = EnfermedadCie10Serializer
+    permission_classes = [permissions.AllowAny]
 
     def get_queryset(self):
-        qs = EnfermedadCie10.objects.all()
+        qs = super().get_queryset()
         cod = self.request.query_params.get('codigo')
-        if cod: qs = qs.filter(codigo=cod)
-        return qs
-
-    def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        return Response([
-            {"id": e.id, "codigo": e.codigo, "descripcion": e.descripcion, "nivel_riesgo": e.nivel_riesgo}
-            for e in queryset
-        ]) 
+        if cod: 
+            qs = qs.filter(codigo=cod)
+        return qs 
 
 class AlergiaViewSet(viewsets.ModelViewSet):
     queryset = Alergia.objects.all()
@@ -59,7 +51,7 @@ class FichaViewSet(viewsets.ModelViewSet):
         return queryset
 
     def retrieve(self, request, *args, **kwargs):
-        #cuando ve 
+        #registra acceso al ver
         instance = self.get_object()
         LogAccesoFicha.objects.create(
             usuario_id=request.user.id,
@@ -69,17 +61,17 @@ class FichaViewSet(viewsets.ModelViewSet):
     
 
     def perform_create(self, serializer):
-        #cuando se guarda 
+        #registra acceso al crear
         instance = serializer.save()
         LogAccesoFicha.objects.create(usuario_id=self.request.user.id, ficha=instance, accion='CREAR')
 
     def perform_update(self, serializer):
-        #cuando se edita
+        #registra acceso al editar
         instance = serializer.save()
         LogAccesoFicha.objects.create(usuario_id=self.request.user.id, ficha=instance, accion='EDITAR')
 
     def perform_delete(self, serializer):
-        #cuando se edita
+        #registra acceso al borrar
         instance = serializer.save()
         LogAccesoFicha.objects.create(usuario_id=self.request.user.id, ficha=instance, accion='ELIMINAR')
 
@@ -87,7 +79,7 @@ class FichaViewSet(viewsets.ModelViewSet):
 
 
 
-    # Eliminado get_permissions para permitir acceso abierto desde BFF
+    #permite acceso desde bff
 
 class logAccesoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = LogAccesoFicha.objects.select_related('ficha').all()

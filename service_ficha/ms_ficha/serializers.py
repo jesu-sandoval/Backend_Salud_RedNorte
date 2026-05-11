@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import FichaMedica, Alergia, EnfermedadCie10 , LogAccesoFicha
+from .models import FichaMedica, Alergia, EnfermedadCie10 , LogAccesoFicha, Medicamento
 import requests
 
 class AlergiaSerializer(serializers.ModelSerializer):
@@ -7,12 +7,22 @@ class AlergiaSerializer(serializers.ModelSerializer):
         model = Alergia
         fields = ['id', 'nombre', 'tipo', 'descripcion']
 
+class MedicamentoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Medicamento
+        fields = ['id', 'nombre', 'principio_activo', 'presentacion']
+
+class EnfermedadCie10Serializer(serializers.ModelSerializer):
+    class Meta:
+        model = EnfermedadCie10
+        fields = ['id', 'codigo', 'descripcion', 'nivel_riesgo']
+
 class FichaMedicaSerializer(serializers.ModelSerializer): 
     paciente_detalle = serializers.SerializerMethodField()
     alergias = AlergiaSerializer(many=True, read_only=True) 
     alergias_ids = serializers.PrimaryKeyRelatedField(many=True, queryset=Alergia.objects.all(), source='alergias', write_only=True, required=False)
     
-    # Usamos un campo personalizado para permitir que el BFF mande códigos aunque no existan
+    #permite codigos nuevos
     enfermedades = serializers.SlugRelatedField(
         many=True, 
         queryset=EnfermedadCie10.objects.all(), 
@@ -25,7 +35,7 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
         fields = ['id', 'usuario_id','paciente_detalle', 'grupo_sanguineo', 'peso', 'altura', 'antecedentes_familiares', 'antecedentes_personales', 'alergias', 'alergias_ids', 'enfermedades' ,'imc']
 
     def to_internal_value(self, data):
-        # Lógica especial para enfermedades: si el código no existe, lo creamos
+        #crea enfermedad si no existe
         if 'enfermedades' in data and isinstance(data['enfermedades'], list):
             for codigo in data['enfermedades']:
                 EnfermedadCie10.objects.get_or_create(
