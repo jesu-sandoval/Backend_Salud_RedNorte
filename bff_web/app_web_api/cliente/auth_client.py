@@ -1,66 +1,31 @@
-import httpx
 import os
 from dotenv import load_dotenv
+from .utils import call_service
 
 load_dotenv() 
 AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL")
 DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 20.0))
-LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 15.0))
 REGISTRO_TIMEOUT = float(os.getenv("REGISTRO_TIMEOUT", 25.0))
 
 async def get_user_data(usuario_id: int, token: str = None):
     #busca datos de usuario
-    async with httpx.AsyncClient() as client:
-        try:
-            headers = {"Authorization": token} if token else {}
-            response = await client.get(f"{AUTH_SERVICE_URL}usuario/{usuario_id}/", headers=headers, timeout=LIST_TIMEOUT)
-            if response.status_code == 200:
-                return response.json()
-            return None
-        except httpx.RequestError as exc:
-            print(f"Error de red al conectar con Auth: {exc}")
-            return None
+    url = f"{AUTH_SERVICE_URL}usuario/{usuario_id}/"
+    headers = {"Authorization": token} if token else {}
+    res = await call_service("GET", url, headers=headers)
+    return res if "error" not in res else None
 
 async def crear_usuario(datos_usuario: dict):
-    async with httpx.AsyncClient() as client:
-        try:
-            #crea usuario en auth
-            registro_url = f"{AUTH_SERVICE_URL}usuario/"
-            response = await client.post(registro_url, json=datos_usuario, timeout=REGISTRO_TIMEOUT)
-            if 200 <= response.status_code < 300:
-                try:
-                    return response.json()
-                except:
-                    return {"id": None, "mensaje": "Creado pero respuesta no es JSON"}
-            else:
-                return {
-                    "error": response.text, 
-                    "status_code": response.status_code,
-                    "is_error_response": True
-                }
-        except Exception as exc:
-            return {
-                "error": f"Excepción de red ({type(exc).__name__}): {str(exc)}",
-                "status_code": 500
-            }
+    #crea usuario en auth
+    url = f"{AUTH_SERVICE_URL}usuario/"
+    return await call_service("POST", url, json=datos_usuario, timeout=REGISTRO_TIMEOUT)
 
 async def login_usuario(credentials: dict):
-    async with httpx.AsyncClient() as client:
-        try: 
-            #usa ruta de login
-            login_url = f"{AUTH_SERVICE_URL}login/"
-            email_val = (credentials.get("email") or "").strip()
-            #envia datos de login
-            payload = {
-                "username": email_val,
-                "email": email_val,
-                "password": credentials.get("password")
-            }
-            #login y genera token
-            response = await client.post(login_url, json=payload, timeout=DEFAULT_TIMEOUT)
-            if response.status_code == 200:
-                return response.json()
-            else:
-                return {"error": "Credenciales inválidas o error de servidor", "status_code": response.status_code}
-        except httpx.RequestError as exc:
-            return {"error": str(exc)}
+    #login y genera token
+    url = f"{AUTH_SERVICE_URL}login/"
+    email_val = (credentials.get("email") or "").strip()
+    payload = {
+        "username": email_val,
+        "email": email_val,
+        "password": credentials.get("password")
+    }
+    return await call_service("POST", url, json=payload, timeout=DEFAULT_TIMEOUT)

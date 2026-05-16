@@ -7,7 +7,7 @@ from ninja.responses import Response
 from .services.profile_orchestrator import obtener_perfil_medico_completo
 from .services.citas_orchestrator import procesar_atencion_clinica
 from .cliente import citas_client, auth_client, ficha_client
-from .cliente.utils import extract_results
+from .cliente.utils import extract_results, get_token
 class PacienteSchema(Schema):
     nombre: str = ""
     rut: str = ""
@@ -55,7 +55,7 @@ api = NinjaAPI(title="BFF Red Norte", version="1.0.0")
 
 @api.get("/perfil-completo/{usuario_id}")
 async def get_perfil_completo(request, usuario_id: int): 
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     data = await obtener_perfil_medico_completo(usuario_id, token)
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=400)
@@ -63,40 +63,38 @@ async def get_perfil_completo(request, usuario_id: int):
 
 @api.get("/agenda-medico/{medico_id}")
 async def get_agenda_medico(request, medico_id: int):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     data = await citas_client.get_agenda_medico(medico_id, token)
     return data
 
 @api.patch("/citas/{cita_id}/cancelar")
 async def cancelar_cita(request, cita_id: int):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     data = await citas_client.cancelar_cita_admin(cita_id, token)
     return data
 
 @api.get("/citas/detalle/{cita_id}")
 async def get_cita_detalle(request, cita_id: int):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
-    url = os.getenv("CITAS_SERVICE_URL") or "http://service-citas:8003/api/citas/"
-    async with httpx.AsyncClient() as client:
-        try: 
-            r = await client.get(f"{url}citas/{cita_id}/", headers={"Authorization": token} if token else {}, timeout=10.0)
-            if r.status_code == 200:
-                return r.json()
-            return api.create_response(request, {"error": "Cita no encontrada"}, status=404)
-        except Exception as e:
-            return api.create_response(request, {"error": str(e)}, status=500)
+    token = get_token(request)
+    url_base = os.getenv("CITAS_SERVICE_URL") or "http://service-citas:8003/api/citas/"
+    url = f"{url_base}citas/{cita_id}/"
+    headers = {"Authorization": token} if token else {}
+    data = await call_service("GET", url, headers=headers)
+    
+    if "error" in data:
+        return api.create_response(request, data, status=data.get("status_code", 404))
+    return data
 
 @api.get("/catalogos")
-async def catalogos(request):
-    #lista sucursales y medicos
+async def catalogos(request): 
     data = await citas_client.get_catalogos()
     medicos = data.get("medicos", [])
-    #obtiene ids de medicos
     usuario_ids = [med.get("usuario_id") for med in medicos if med.get("usuario_id")]
+
     
     users_map = {}
     if usuario_ids: 
-        token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None) 
+        token = get_token(request) 
         tasks = [auth_client.get_user_data(uid, token) for uid in usuario_ids]
         users_data_list = await asyncio.gather(*tasks, return_exceptions=True)
         
@@ -132,13 +130,13 @@ class LoginSchema(Schema):
     password: str
 
 @api.post("/auth/login")
-async def login(request, payload: LoginSchema):
-    #login con cookies
+async def login(request, payload: LoginSchema): #inicio login
     credentials = payload.dict()
     res = await auth_client.login_usuario(credentials)
 
-    if "error" in res:
+    if "error" in res: #si hay error
         return api.create_response(request, {"error": res["error"]}, status=401)
+
     access_token = res.get("access")
     refresh_token = res.get("refresh")
     
@@ -219,16 +217,17 @@ async def consultar_disponibilidad(request, personal_id: int):
 
 #reserva cita
 @api.post("/citas/reservar")
-async def reservar_cita(request, payload: CitaReservaSchema):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+async def reservar_cita(request, payload: CitaReservaSchema): #inicio reservar
+    token = get_token(request)
     data = await citas_client.reservar_cita(payload.dict(), token)
+
     if isinstance(data, dict) and ("error" in data or "detail" in data):
         return api.create_response(request, data, status=400)
     return data
 
 @api.post("/citas/lista-espera")
 async def unirse_lista_espera(request, payload: ListaEsperaSchema):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     data = await citas_client.unirse_lista_espera(payload.dict(), token)
     if isinstance(data, dict) and ("error" in data or "detail" in data):
         return api.create_response(request, data, status=400)
@@ -236,25 +235,30 @@ async def unirse_lista_espera(request, payload: ListaEsperaSchema):
 
 @api.get("/dashboard-medico")
 async def dashboard_medico(request, medico_id: int):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     citas = await citas_client.get_agenda_medico(medico_id, token) 
-    citas_enriquecidas = [] 
-    paciente_ids = list(set([c.get("paciente_id") for c in citas]))
-    pacientes_map = {} 
-    for p_id in paciente_ids:
-        u_data = await auth_client.get_user_data(p_id, token)
-        if u_data:
-            pacientes_map[p_id] = {
-                "nombre": f"{u_data.get('first_name', '')} {u_data.get('last_name', '')}".strip() or u_data.get('username'),
-                "email_auth": u_data.get('email'), "rut_auth": u_data.get('rut') }
+    
+    #busca pacientes en paralelo
+    paciente_ids = list(set([c.get("paciente_id") for c in citas if c.get("paciente_id")]))
+    tasks = [auth_client.get_user_data(p_id, token) for p_id in paciente_ids]
+    users_data = await asyncio.gather(*tasks, return_exceptions=True)
+    
+    pacientes_map = {uid: u_data for uid, u_data in zip(paciente_ids, users_data) if isinstance(u_data, dict)}
+    
     comp_count = 0
     pend_count = 0
 
+    citas_enriquecidas = []
     for c in citas: 
-        p_info = pacientes_map.get(c.get("paciente_id"), {})
-        c["paciente"] = c.get("nombre_contacto") or p_info.get("nombre", f"Paciente #{c.get('paciente_id')}")
-        c["rut"] = c.get("rut_contacto") or p_info.get("rut_auth", "---")
-        c["email"] = c.get("email_contacto") or p_info.get("email_auth", "---")
+        u_data = pacientes_map.get(c.get("paciente_id"), {})
+        
+        #extrae info del usuario
+        nombre_auth = f"{u_data.get('first_name', '')} {u_data.get('last_name', '')}".strip() or u_data.get('username')
+        
+        c["paciente"] = c.get("nombre_contacto") or nombre_auth or f"Paciente #{c.get('paciente_id')}"
+        c["rut"] = c.get("rut_contacto") or u_data.get("rut", "---")
+        c["email"] = c.get("email_contacto") or u_data.get("email", "---")
+        
         if c.get("estado") == "completada":
             comp_count += 1
         elif c.get("estado") in ["pendiente_confirmacion", "reservada"]:
@@ -283,57 +287,38 @@ class AtenderCitaSchema(Schema):
 
 @api.patch("/citas/atender/{cita_id}")
 async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     return await procesar_atencion_clinica(cita_id, payload.dict(), token)
 
 
 @api.get("/ficha/medicamentos")
 async def listar_medicamentos(request):
     #lista medicamentos
-    import os
-    url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
-    async with __import__('httpx').AsyncClient() as client:
-        try:
-            r = await client.get(f"{url}medicamento/", timeout=10.0)
-            if r.status_code == 200:
-                return extract_results(r.json())
-            return []
-        except Exception:
-            return []
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    url = f"{url_base}medicamento/"
+    data = await call_service("GET", url)
+    return extract_results(data) if "error" not in data else []
 
 @api.get("/ficha/enfermedades")
 async def listar_enfermedades(request):
     #lista enfermedades
-    import os
-    url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
-    async with __import__('httpx').AsyncClient() as client:
-        try:
-            #usa ruta de enfermedades
-            r = await client.get(f"{url}enfermedades/", timeout=10.0)
-            if r.status_code == 200:
-                return extract_results(r.json())
-            return []
-        except Exception:
-            return []
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    url = f"{url_base}enfermedades/"
+    data = await call_service("GET", url)
+    return extract_results(data) if "error" not in data else []
 
 @api.get("/ficha/alergias")
 async def listar_alergias(request):
     #lista alergias
-    import os
-    url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
-    async with __import__('httpx').AsyncClient() as client:
-        try:
-            r = await client.get(f"{url}alergia/", timeout=10.0)
-            if r.status_code == 200:
-                return extract_results(r.json())
-            return []
-        except Exception:
-            return []
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    url = f"{url_base}alergia/"
+    data = await call_service("GET", url)
+    return extract_results(data) if "error" not in data else []
 
 @api.get("/auth/usuario/{usuario_id}")
 async def get_usuario(request, usuario_id: int):
     #busca usuario por id
-    token = request.headers.get('Authorization') or (f"Bearer {request.COOKIES.get('access_token')}" if request.COOKIES.get('access_token') else None)
+    token = get_token(request)
     data = await auth_client.get_user_data(usuario_id, token)
     if data and "error" not in data:
         return data

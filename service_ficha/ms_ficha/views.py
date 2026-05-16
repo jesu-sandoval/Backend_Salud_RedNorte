@@ -1,14 +1,10 @@
-from django.shortcuts import render
-
-# Create your views here.
-
 from rest_framework import viewsets, permissions
+from rest_framework.response import Response
 from .models import Alergia, FichaMedica, LogAccesoFicha, Medicamento, EnfermedadCie10
 from .serializers import (
     AlergiaSerializer, FichaMedicaSerializer, LogAccesoFichaSerializer,
     MedicamentoSerializer, EnfermedadCie10Serializer
 )
-from rest_framework.response import Response
 from .permissions import EsPersonalAutorizado
 
 
