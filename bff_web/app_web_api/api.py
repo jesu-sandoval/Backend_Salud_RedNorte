@@ -7,10 +7,27 @@ from ninja.responses import Response
 from .services.profile_orchestrator import obtener_perfil_medico_completo
 from .services.citas_orchestrator import procesar_atencion_clinica
 from .cliente import citas_client, auth_client, ficha_client
-from .cliente.utils import extract_results, get_token
+from .cliente.utils import extract_results, get_token, call_service
 class PacienteSchema(Schema):
     nombre: str = ""
     rut: str = ""
+
+class EnfermedadSchema(Schema):
+    codigo: str
+    descripcion: str
+    nivel_riesgo: str
+    peso_riesgo: int
+
+class AlergiaSchema(Schema):
+    nombre: str
+    tipo: str = None
+    descripcion: str = None
+
+class MedicamentoSchema(Schema):
+    codigo: str
+    nombre: str
+    principio_activo: str = None
+    presentacion: str = None
 
 class PerfilMedicoSchema(Schema):
     id_usuario: int
@@ -85,6 +102,55 @@ async def get_cita_detalle(request, cita_id: int):
         return api.create_response(request, data, status=data.get("status_code", 404))
     return data
 
+@api.get("/citas")
+async def get_todas_las_citas_api(request):
+    #obtiene listado global de citas y resuelve nombres de medicos
+    token = get_token(request)
+    citas_res = await citas_client.get_todas_las_citas(token)
+    citas = extract_results(citas_res) if isinstance(citas_res, list) or "error" not in citas_res else []
+    
+    #obtiene catalogos para medicos y sucursales
+    catalogos_data = await citas_client.get_catalogos()
+    medicos = catalogos_data.get("medicos", [])
+    sucursales = catalogos_data.get("sucursales", [])
+    procedimientos = catalogos_data.get("procedimientos", [])
+    
+    #resuelve nombres de medicos en base a auth
+    usuario_ids = [med.get("usuario_id") for med in medicos if med.get("usuario_id")]
+    users_map = {}
+    if usuario_ids:
+        tasks = [auth_client.get_user_data(uid, token) for uid in usuario_ids]
+        users_data_list = await asyncio.gather(*tasks, return_exceptions=True)
+        users_map = {uid: u_data for uid, u_data in zip(usuario_ids, users_data_list) if isinstance(u_data, dict) and "error" not in u_data}
+    
+    medicos_map = {}
+    for med in medicos:
+        u_id = med.get("usuario_id")
+        first_name = ""
+        last_name = ""
+        if u_id and u_id in users_map:
+            u_data = users_map[u_id]
+            first_name = u_data.get('first_name', '')
+            last_name = u_data.get('last_name', '')
+        medicos_map[med.get("id")] = {
+            "nombre_completo": f"Dr(a). {first_name} {last_name}".strip(),
+            "especialidad_id": med.get("especialidad_id")
+        }
+        
+    sucursales_map = {s.get("id"): s.get("nombre") for s in sucursales}
+    procedimientos_map = {p.get("id"): p.get("nombre") for p in procedimientos}
+    
+    #enriquece las citas
+    citas_enriquecidas = []
+    for c in citas:
+        medico_info = medicos_map.get(c.get("personal")) or {"nombre_completo": "Medico Desconocido"}
+        c["medico_nombre"] = medico_info.get("nombre_completo")
+        c["sucursal_nombre"] = sucursales_map.get(c.get("sucursal"), "Sede Desconocida")
+        c["procedimiento_nombre"] = procedimientos_map.get(c.get("procedimiento_tipo"), "Procedimiento Desconocido")
+        citas_enriquecidas.append(c)
+        
+    return citas_enriquecidas
+
 @api.get("/catalogos")
 async def catalogos(request): 
     data = await citas_client.get_catalogos()
@@ -111,6 +177,7 @@ async def catalogos(request):
             nombre_auth = f"{med['first_name']} {med['last_name']}".strip()
             med["nombre_completo"] = nombre_auth if nombre_auth else u_data.get('username')
             med["foto"] = u_data.get("foto") or "https://cdn-icons-png.flaticon.com/512/3774/3774299.png"
+            med["firma"] = u_data.get("firma", "")
         else:
             #usa nombre de citas 
             nombre_bd = med.get("nombre") or med.get("nombre_completo") or med.get("first_name")
@@ -315,6 +382,52 @@ async def listar_alergias(request):
     data = await call_service("GET", url)
     return extract_results(data) if "error" not in data else []
 
+@api.post("/ficha/enfermedades")
+async def crear_enfermedad(request, payload: EnfermedadSchema):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("POST", f"{url_base}enfermedades/", json=payload.dict())
+
+@api.put("/ficha/enfermedades/{id}")
+async def actualizar_enfermedad(request, id: int, payload: EnfermedadSchema):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("PUT", f"{url_base}enfermedades/{id}/", json=payload.dict())
+
+@api.delete("/ficha/enfermedades/{id}")
+async def eliminar_enfermedad(request, id: int):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("DELETE", f"{url_base}enfermedades/{id}/")
+
+@api.post("/ficha/alergias")
+async def crear_alergia(request, payload: AlergiaSchema):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("POST", f"{url_base}alergia/", json=payload.dict())
+
+@api.put("/ficha/alergias/{id}")
+async def actualizar_alergia(request, id: int, payload: AlergiaSchema):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("PUT", f"{url_base}alergia/{id}/", json=payload.dict())
+
+@api.delete("/ficha/alergias/{id}")
+async def eliminar_alergia(request, id: int):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("DELETE", f"{url_base}alergia/{id}/")
+
+@api.post("/ficha/medicamentos")
+async def crear_medicamento(request, payload: MedicamentoSchema):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("POST", f"{url_base}medicamento/", json=payload.dict())
+
+@api.put("/ficha/medicamentos/{id}")
+async def actualizar_medicamento(request, id: int, payload: MedicamentoSchema):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("PUT", f"{url_base}medicamento/{id}/", json=payload.dict())
+
+@api.delete("/ficha/medicamentos/{id}")
+async def eliminar_medicamento(request, id: int):
+    url_base = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    return await call_service("DELETE", f"{url_base}medicamento/{id}/")
+
+
 @api.get("/auth/usuario/{usuario_id}")
 async def get_usuario(request, usuario_id: int):
     #busca usuario por id
@@ -323,3 +436,53 @@ async def get_usuario(request, usuario_id: int):
     if data and "error" not in data:
         return data
     return api.create_response(request, {"error": "Usuario no encontrado o no autorizado"}, status=404)
+
+@api.get("/citas/lista-espera")
+async def get_lista_espera_api(request):
+    token = get_token(request)
+    url_base = os.getenv("CITAS_SERVICE_URL") or "http://service-citas:8003/api/citas/"
+    url = f"{url_base}lista-espera/"
+    headers = {"Authorization": token} if token else {}
+    data = await call_service("GET", url, headers=headers)
+    
+    if isinstance(data, dict) and "error" in data:
+        return api.create_response(request, data, status=data.get("status_code", 400))
+        
+    lista = extract_results(data) if isinstance(data, list) or "error" not in data else []
+    
+    catalogos_data = await citas_client.get_catalogos()
+    especialidades = catalogos_data.get("especialidades", [])
+    sucursales = catalogos_data.get("sucursales", [])
+    
+    especialidades_map = {e.get("id"): e.get("nombre") for e in especialidades}
+    sucursales_map = {s.get("id"): s.get("nombre") for s in sucursales}
+    
+    paciente_ids = list(set([item.get("paciente_id") for item in lista if item.get("paciente_id")]))
+    pacientes_map = {}
+    if paciente_ids:
+        tasks = [auth_client.get_user_data(pid, token) for pid in paciente_ids]
+        users_data = await asyncio.gather(*tasks, return_exceptions=True)
+        pacientes_map = {pid: u_data for pid, u_data in zip(paciente_ids, users_data) if isinstance(u_data, dict) and "error" not in u_data}
+        
+    lista_enriquecida = []
+    for item in lista:
+        u_data = pacientes_map.get(item.get("paciente_id"), {})
+        nombre_completo = f"{u_data.get('first_name', '')} {u_data.get('last_name', '')}".strip() or u_data.get("username", "Paciente Desconocido")
+        item["paciente_nombre"] = nombre_completo
+        item["paciente_rut"] = u_data.get("rut") or "---"
+        item["paciente_email"] = u_data.get("email") or "---"
+        item["paciente_telefono"] = u_data.get("telefono") or "---"
+        item["especialidad_nombre"] = especialidades_map.get(item.get("especialidad"), "Especialidad Desconocida")
+        item["sucursal_nombre"] = sucursales_map.get(item.get("sucursal"), "Cualquier Sede")
+        lista_enriquecida.append(item)
+        
+    return lista_enriquecida
+
+@api.delete("/citas/lista-espera/{espera_id}")
+async def eliminar_lista_espera_api(request, espera_id: int):
+    token = get_token(request)
+    url_base = os.getenv("CITAS_SERVICE_URL") or "http://service-citas:8003/api/citas/"
+    url = f"{url_base}lista-espera/{espera_id}/"
+    headers = {"Authorization": token} if token else {}
+    data = await call_service("DELETE", url, headers=headers)
+    return data

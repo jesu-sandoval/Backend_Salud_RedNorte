@@ -1,0 +1,113 @@
+### RED NORTE - API TESTING & SEEDING ###
+
+@auth_url = http://localhost:8001/api/auth
+
+### 1. CREAR ROLES (LLaves foráneas)
+#comentario debe crearse primero el rol admin (id 1)
+POST {{auth_url}}/rol/
+Content-Type: application/json
+
+{
+    "nombre": "admin",
+    "descripcion": "Administrador del sistema"
+}
+
+###
+#comentario crear rol medico (id 2)
+POST {{auth_url}}/rol/
+Content-Type: application/json
+
+{
+    "nombre": "medico",
+    "descripcion": "Profesional de salud"
+}
+
+###
+#comentario crear rol usuario/paciente (id 3)
+POST {{auth_url}}/rol/
+Content-Type: application/json
+
+{
+    "nombre": "usuario",
+    "descripcion": "Paciente registrado"
+}
+
+
+### 2. CREAR USUARIOS
+#comentario crear usuario admin general (asume que rol admin es id 1)
+POST {{auth_url}}/usuario/
+Content-Type: application/json
+
+{
+    "username": "admin_general",
+    "email": "admin@saludrednorte.cl",
+    "password": "adminpassword123",
+    "first_name": "Admin",
+    "last_name": "General",
+    "rut": "11111111-1",
+    "telefono": "+56911111111",
+    "rol": 1
+}
+
+###
+#comentario crear usuario medico (asume que rol medico es id 2)
+POST {{auth_url}}/usuario/
+Content-Type: application/json
+
+{
+    "username": "doctor_juan",
+    "email": "juan.medico@saludrednorte.cl",
+    "password": "medicopassword123",
+    "first_name": "Juan",
+    "last_name": "Perez",
+    "rut": "22222222-2",
+    "telefono": "+56922222222",
+    "rol": 2
+}
+
+###
+#comentario crear usuario paciente (asume que rol usuario es id 3)
+POST {{auth_url}}/usuario/
+Content-Type: application/json
+
+{
+    "username": "paciente_maria",
+    "email": "maria.paciente@gmail.com",
+    "password": "pacientepassword123",
+    "first_name": "Maria",
+    "last_name": "Gonzalez",
+    "rut": "33333333-3",
+    "telefono": "+56933333333",
+    "rol": 3
+}
+
+
+### 3. LOGIN DE USUARIOS (Para probar la generacion de JWT)
+#comentario login admin
+POST {{auth_url}}/login/
+Content-Type: application/json
+
+{
+    "email": "admin@saludrednorte.cl",
+    "password": "adminpassword123"
+}
+
+###
+#comentario login medico
+POST {{auth_url}}/login/
+Content-Type: application/json
+
+{
+    "email": "juan.medico@saludrednorte.cl",
+    "password": "medicopassword123"
+}
+
+###
+#comentario login paciente
+POST {{auth_url}}/login/
+Content-Type: application/json
+
+{
+    "email": "maria.paciente@gmail.com",
+    "password": "pacientepassword123"
+}

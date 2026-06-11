@@ -76,3 +76,9 @@ async def atender_cita(cita_id: int, observaciones: str, receta: list, token: st
     headers = {"Authorization": token} if token else {}
     payload = {"observaciones_medicas": observaciones, "receta_digital": receta, "completar": completar}
     return await call_service("PATCH", f"{CITAS_SERVICE_URL}citas/{cita_id}/guardar_detalle/", json=payload, headers=headers)
+
+async def get_todas_las_citas(token: str = None):
+    #obtiene todas las citas del microservicio
+    headers = {"Authorization": token} if token else {}
+    url = f"{CITAS_SERVICE_URL}citas/"
+    return await call_service("GET", url, headers=headers, timeout=LIST_TIMEOUT)
