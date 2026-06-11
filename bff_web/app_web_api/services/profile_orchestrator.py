@@ -19,10 +19,19 @@ async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
     return {
         "id_usuario": usuario_id,
         "paciente": {
+            "id": user_data.get("id"),
+            "username": user_data.get("username"),
+            "first_name": user_data.get("first_name") or "",
+            "last_name": user_data.get("last_name") or "",
             "nombre": f"{user_data.get('first_name') or ''} {user_data.get('last_name') or ''}".strip() or user_data.get('username', 'Paciente'),
-            "rut": user_data.get('rut') or "",
-            "email": user_data.get('email') or "",
-            "telefono": user_data.get('telefono') or "",
+            "rut": user_data.get("rut") or "",
+            "dv": user_data.get("dv") or "",
+            "email": user_data.get("email") or "",
+            "telefono": user_data.get("telefono") or "",
+            "fecha_nacimiento": user_data.get("fecha_nacimiento") or "",
+            "foto": user_data.get("foto") or "",
+            "sexo": user_data.get("sexo") or "",
+            "rol_id": user_data.get("rol") or 3,
         },
         "ficha_medica": ficha_data,
         "citas": citas_data

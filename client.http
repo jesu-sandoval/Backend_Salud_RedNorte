@@ -78,7 +78,8 @@ Content-Type: application/json
     "last_name": "Gonzalez",
     "rut": "33333333-3",
     "telefono": "+56933333333",
-    "rol": 3
+    "rol": 3,
+    "sexo": "femenino"
 }
 
 

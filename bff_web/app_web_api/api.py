@@ -44,6 +44,7 @@ class RegistroSchema(Schema):
     rut: str = ""
     telefono: str = ""
     fecha_nacimiento: str = ""
+    sexo: str = ""
 
 class CitaReservaSchema(Schema):
     paciente_id: int
