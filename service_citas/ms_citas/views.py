@@ -141,8 +141,15 @@ class CitaViewSet(viewsets.ModelViewSet):
         if not personal_id:
             return Response({"error": "Falta personal_id"}, status=status.HTTP_400_BAD_REQUEST)
         
-        #busca bloques de medico
-        bloques = BloqueAtencion.objects.filter(personal_id=personal_id)
+        from django.utils import timezone
+        hoy = timezone.localdate()
+        ahora = timezone.localtime().time()
+
+        #busca bloques de medico en el presente o futuro
+        bloques = BloqueAtencion.objects.filter(
+            personal_id=personal_id,
+            fecha__gte=hoy
+        )
         
         #busca citas de medico
         citas_existentes = Cita.objects.filter(
@@ -159,6 +166,9 @@ class CitaViewSet(viewsets.ModelViewSet):
         #filtra bloques disponibles
         bloques_disponibles = []
         for b in bloques:
+            #si es hoy, no mostrar si la hora de inicio ya paso
+            if b.fecha == hoy and b.hora_inicio < ahora:
+                continue
             b_fecha_str = str(b.fecha)[:10]
             b_hora_str = str(b.hora_inicio)[:5]
             if (b_fecha_str, b_hora_str) not in ocupados:

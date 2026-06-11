@@ -64,6 +64,23 @@ class CitaSerializer(serializers.ModelSerializer):
         model = Cita
         fields = '__all__'
 
+    def validate(self, data):
+        #valida fecha y hora de la cita al crear
+        if not self.instance:
+            from django.utils import timezone
+            hoy = timezone.localdate()
+            ahora = timezone.localtime().time()
+            
+            fecha_cita = data.get('fecha_cita')
+            hora_cita = data.get('hora_cita')
+            
+            if fecha_cita:
+                if fecha_cita < hoy:
+                    raise serializers.ValidationError({"fecha_cita": "No se puede reservar una cita en una fecha pasada."})
+                if fecha_cita == hoy and hora_cita and hora_cita < ahora:
+                    raise serializers.ValidationError({"hora_cita": "No se puede reservar una cita en un horario que ya paso."})
+        return data
+
 class ListaEsperaSerializer(serializers.ModelSerializer):
     class Meta:
         model = ListaEspera
