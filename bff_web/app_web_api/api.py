@@ -6,6 +6,7 @@ from ninja import NinjaAPI, Schema
 from ninja.responses import Response
 from .services.profile_orchestrator import obtener_perfil_medico_completo
 from .services.citas_orchestrator import procesar_atencion_clinica
+from .services import resend_service
 from .cliente import citas_client, auth_client, ficha_client
 from .cliente.utils import extract_results, get_token, call_service
 class PacienteSchema(Schema):
@@ -487,3 +488,109 @@ async def eliminar_lista_espera_api(request, espera_id: int):
     headers = {"Authorization": token} if token else {}
     data = await call_service("DELETE", url, headers=headers)
     return data
+
+
+class CorreoGenericoSchema(Schema):
+    to: str
+    subject: str
+    html: str
+    attachments: list = None
+
+
+class ResumenAtencionSchema(Schema):
+    datos_cita: dict
+    medicamentos: list = []
+    tiene_receta: bool
+    firma_base64: str = None
+    imagen_receta: str = None
+
+
+class ConfirmacionReservaSchema(Schema):
+    datos: dict
+
+
+class CancelacionCitaSchema(Schema):
+    datos: dict
+    cancelado_por_admin: bool = False
+
+
+class AsignacionListaEsperaSchema(Schema):
+    datos: dict
+
+
+class RespuestaContactoSchema(Schema):
+    datos: dict
+
+
+#endpoints de envio de correos mediante resend
+#estos endpoints permiten delegar el envio de correos al bff
+
+@api.post("/emails/enviar-generico")
+async def enviar_correo_generico_api(request, payload: CorreoGenericoSchema):
+    #envia un correo generico con los parametros entregados
+    try:
+        resultado = resend_service.enviar_correo(
+            destinatario=payload.to,
+            asunto=payload.subject,
+            html=payload.html,
+            adjuntos=payload.attachments
+        )
+        return resultado
+    except Exception as e:
+        return api.create_response(request, {"error": str(e)}, status=500)
+
+
+@api.post("/emails/resumen-atencion")
+async def enviar_resumen_atencion_api(request, payload: ResumenAtencionSchema):
+    #envia el resumen de la cita medica con sus medicamentos y firmas
+    try:
+        resultado = resend_service.enviar_resumen_atencion(
+            datos_cita=payload.datos_cita,
+            medicamentos=payload.medicamentos,
+            tiene_receta=payload.tiene_receta,
+            firma_base64=payload.firma_base64,
+            imagen_receta=payload.imagen_receta
+        )
+        return resultado
+    except Exception as e:
+        return api.create_response(request, {"error": str(e)}, status=500)
+
+
+@api.post("/emails/confirmacion-reserva")
+async def enviar_confirmacion_reserva_api(request, payload: ConfirmacionReservaSchema):
+    #envia correo de confirmacion de reserva de cita
+    try:
+        resultado = resend_service.enviar_confirmacion_reserva(payload.datos)
+        return resultado
+    except Exception as e:
+        return api.create_response(request, {"error": str(e)}, status=500)
+
+
+@api.post("/emails/cancelacion-cita")
+async def enviar_cancelacion_cita_api(request, payload: CancelacionCitaSchema):
+    #envia correo de cancelacion de cita
+    try:
+        resultado = resend_service.enviar_cancelacion_cita(payload.datos, payload.cancelado_por_admin)
+        return resultado
+    except Exception as e:
+        return api.create_response(request, {"error": str(e)}, status=500)
+
+
+@api.post("/emails/asignacion-lista-espera")
+async def enviar_asignacion_lista_espera_api(request, payload: AsignacionListaEsperaSchema):
+    #envia correo de asignacion desde lista de espera
+    try:
+        resultado = resend_service.enviar_asignacion_lista_espera(payload.datos)
+        return resultado
+    except Exception as e:
+        return api.create_response(request, {"error": str(e)}, status=500)
+
+
+@api.post("/emails/respuesta-contacto")
+async def enviar_respuesta_contacto_api(request, payload: RespuestaContactoSchema):
+    #envia correo con respuesta a mensaje de contacto
+    try:
+        resultado = resend_service.enviar_respuesta_contacto(payload.datos)
+        return resultado
+    except Exception as e:
+        return api.create_response(request, {"error": str(e)}, status=500)
