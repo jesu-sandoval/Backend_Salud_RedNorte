@@ -14,7 +14,7 @@ async def procesar_atencion_clinica(cita_id, datos, token):
         return {"error": "No se pudo actualizar la cita", "detalle": cita_res}
 
     #guarda datos en ficha
-    base_url = os.getenv("FICHA_SERVICE_URL") or "http://service-ficha:8002/api/ficha/"
+    base_url = os.getenv("FICHA_SERVICE_URL")
     
     try:
         async with httpx.AsyncClient() as client:

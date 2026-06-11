@@ -45,7 +45,11 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
     def get_paciente_detalle(self, obj):
-        url = f"http://service-auth:8001/api/auth/usuario/{obj.usuario_id}/"
+        import os
+        auth_service_url = os.getenv("AUTH_SERVICE_URL")
+        if not auth_service_url:
+            return {"error": "Auth URL no configurada"}
+        url = f"{auth_service_url}usuario/{obj.usuario_id}/"
         try:
             response = requests.get(url, timeout=2)  
             if response.status_code == 200:

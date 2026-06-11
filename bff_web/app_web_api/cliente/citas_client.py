@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from .utils import extract_results, call_service
 
 load_dotenv()
-CITAS_SERVICE_URL = os.getenv("CITAS_SERVICE_URL", "http://service-citas:8003/api/citas/")
+CITAS_SERVICE_URL = os.getenv("CITAS_SERVICE_URL")
 DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 20.0))
 LIST_TIMEOUT = float(os.getenv("LIST_TIMEOUT", 15.0))
 
