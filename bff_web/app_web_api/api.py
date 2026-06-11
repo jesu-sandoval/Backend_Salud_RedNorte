@@ -58,6 +58,7 @@ class CitaReservaSchema(Schema):
     telefono_contacto: str = None
     nombre_contacto: str = None
     rut_contacto: str = None
+    es_lista_espera: bool = False
 
 class ListaEsperaSchema(Schema):
     paciente_id: int
@@ -69,6 +70,70 @@ class ListaEsperaSchema(Schema):
     hora_inicio_pref: str = "08:00:00"
     hora_fin_pref: str = "20:00:00"
 
+async def resolver_detalles_cita_para_correo(payload_dict, token):
+    #obtiene catalogos para resolver nombres
+    try:
+        catalogos_data = await citas_client.get_catalogos()
+        
+        #sucursal
+        sucursales = catalogos_data.get("sucursales", [])
+        sucursal_id = payload_dict.get("sucursal")
+        sucursal_obj = next((s for s in sucursales if s.get("id") == sucursal_id), {})
+        sucursal_nombre = sucursal_obj.get("nombre", "Sede Principal")
+        
+        #procedimiento y especialidad
+        procedimientos = catalogos_data.get("procedimientos", [])
+        proc_id = payload_dict.get("procedimiento_tipo")
+        proc_obj = next((p for p in procedimientos if p.get("id") == proc_id), {})
+        proc_nombre = proc_obj.get("nombre", "Consulta")
+        
+        especialidades = catalogos_data.get("especialidades", [])
+        esp_obj = next((e for e in especialidades if e.get("id") == proc_obj.get("especialidad")), {})
+        especialidad_nombre = esp_obj.get("nombre", "General")
+        
+        #medico
+        medicos = catalogos_data.get("medicos", [])
+        med_id = payload_dict.get("personal")
+        med_obj = next((m for m in medicos if m.get("id") == med_id), {})
+        
+        medico_nombre = "Medico Tratante"
+        u_id = med_obj.get("usuario_id")
+        if u_id:
+            u_data = await auth_client.get_user_data(u_id, token)
+            if isinstance(u_data, dict) and "error" not in u_data:
+                medico_nombre = f"Dr(a). {u_data.get('first_name', '')} {u_data.get('last_name', '')}".strip()
+        
+        return {
+            "sucursal_nombre": sucursal_nombre,
+            "procedimiento_nombre": proc_nombre,
+            "especialidad_nombre": especialidad_nombre,
+            "medico_nombre": medico_nombre
+        }
+    except Exception as e:
+        print(f"error resolviendo nombres de cita: {str(e)}")
+        return {
+            "sucursal_nombre": "Sede Principal",
+            "procedimiento_nombre": "Consulta",
+            "especialidad_nombre": "General",
+            "medico_nombre": "Medico Tratante"
+        }
+
+async def obtener_usuario_desde_token(token):
+    #obtiene usuario desde token
+    if not token or not token.startswith("Bearer "):
+        return None
+    try:
+        import jwt
+        token_str = token.split(" ")[1]
+        payload = jwt.decode(token_str, options={"verify_signature": False})
+        user_id = payload.get("user_id")
+        if user_id:
+            user_data = await auth_client.get_user_data(user_id, token)
+            if isinstance(user_data, dict) and "error" not in user_data:
+                return user_data
+    except Exception as e:
+        print(f"error obteniendo usuario desde token: {str(e)}")
+    return None
 
 api = NinjaAPI(title="BFF Red Norte", version="1.0.0")
 
@@ -89,7 +154,41 @@ async def get_agenda_medico(request, medico_id: int):
 @api.patch("/citas/{cita_id}/cancelar")
 async def cancelar_cita(request, cita_id: int):
     token = get_token(request)
+    
+    #obtenemos los detalles de la cita antes de cancelarla
+    url_base = os.getenv("CITAS_SERVICE_URL") or "http://service-citas:8003/api/citas/"
+    url_detalle = f"{url_base}citas/{cita_id}/"
+    headers = {"Authorization": token} if token else {}
+    cita_det = await call_service("GET", url_detalle, headers=headers)
+    
     data = await citas_client.cancelar_cita_admin(cita_id, token)
+    
+    if isinstance(data, dict) and "error" not in data:
+        #si se cancelo con exito y tenemos los detalles
+        if isinstance(cita_det, dict) and "error" not in cita_det:
+            try:
+                #obtenemos el rol del usuario que realiza la accion
+                usuario = await obtener_usuario_desde_token(token)
+                rol_id = usuario.get("rol") if usuario else 3
+                cancelado_por_admin = rol_id in [1, 2]
+                
+                detalles = await resolver_detalles_cita_para_correo(cita_det, token)
+                datos_correo = {
+                    "paciente_nombre": cita_det.get("nombre_contacto") or "Paciente",
+                    "fecha": cita_det.get("fecha_cita"),
+                    "hora": cita_det.get("hora_cita")[:5] if cita_det.get("hora_cita") else "",
+                    "especialidad_nombre": detalles["especialidad_nombre"],
+                    "email_contacto": cita_det.get("email_contacto")
+                }
+                
+                await asyncio.to_thread(
+                    resend_service.enviar_cancelacion_cita,
+                    datos_correo,
+                    cancelado_por_admin
+                )
+            except Exception as email_err:
+                print(f"error al enviar correo de cancelacion: {str(email_err)}")
+                
     return data
 
 @api.get("/citas/detalle/{cita_id}")
@@ -284,7 +383,6 @@ async def consultar_disponibilidad(request, personal_id: int):
     return await citas_client.get_disponibilidad(personal_id)
 
 
-#reserva cita
 @api.post("/citas/reservar")
 async def reservar_cita(request, payload: CitaReservaSchema): #inicio reservar
     token = get_token(request)
@@ -292,6 +390,33 @@ async def reservar_cita(request, payload: CitaReservaSchema): #inicio reservar
 
     if isinstance(data, dict) and ("error" in data or "detail" in data):
         return api.create_response(request, data, status=400)
+
+    #envio automatico de correo de confirmacion
+    try:
+        detalles = await resolver_detalles_cita_para_correo(payload.dict(), token)
+        datos_correo = {
+            "paciente_nombre": payload.nombre_contacto or "Paciente",
+            "fecha": payload.fecha_cita,
+            "hora": payload.hora_cita[:5] if payload.hora_cita else "",
+            "sucursal_nombre": detalles["sucursal_nombre"],
+            "especialidad_nombre": detalles["especialidad_nombre"],
+            "medico_nombre": detalles["medico_nombre"],
+            "email_contacto": payload.email_contacto
+        }
+        
+        if payload.es_lista_espera:
+            await asyncio.to_thread(
+                resend_service.enviar_asignacion_lista_espera,
+                datos_correo
+            )
+        else:
+            await asyncio.to_thread(
+                resend_service.enviar_confirmacion_reserva,
+                datos_correo
+            )
+    except Exception as email_err:
+        print(f"error al enviar correo de reserva: {str(email_err)}")
+
     return data
 
 @api.post("/citas/lista-espera")
@@ -352,6 +477,8 @@ class AtenderCitaSchema(Schema):
     antecedentes_familiares: str = ""
     antecedentes_personales: str = ""
     completar: bool = True   
+    firma_base64: str = None
+    imagen_receta: str = None
 
 
 @api.patch("/citas/atender/{cita_id}")
