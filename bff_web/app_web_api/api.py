@@ -47,6 +47,21 @@ class RegistroSchema(Schema):
     fecha_nacimiento: str = ""
     sexo: str = ""
 
+class UsuarioCRUDSchema(Schema):
+    username: str = ""
+    password: str = None
+    first_name: str = ""
+    last_name: str = ""
+    email: str = ""
+    rut: str = ""
+    telefono: str = ""
+    fecha_nacimiento: str = None
+    sexo: str = ""
+    foto: str = None
+    firma: str = None
+    rol: int = None
+    rol_id: int = None
+
 class CitaReservaSchema(Schema):
     paciente_id: int
     personal: int
@@ -557,6 +572,29 @@ async def eliminar_medicamento(request, id: int):
     return await call_service("DELETE", f"{url_base}medicamento/{id}/")
 
 
+@api.get("/auth/usuario")
+async def list_usuarios(request):
+    #lista todos los usuarios
+    token = get_token(request)
+    data = await auth_client.get_usuarios(token)
+    if isinstance(data, dict) and "error" in data:
+        return api.create_response(request, data, status=data.get("status_code", 400))
+    return data
+
+@api.post("/auth/usuario")
+async def create_usuario_crud(request, payload: UsuarioCRUDSchema):
+    #crear usuario desde panel admin
+    token = get_token(request)
+    datos = payload.dict(exclude_unset=True)
+    #mapear rol_id a rol
+    if "rol_id" in datos and datos["rol_id"] is not None:
+        datos["rol"] = datos.pop("rol_id")
+    
+    res = await auth_client.crear_usuario_admin(datos, token)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+    return res
+
 @api.get("/auth/usuario/{usuario_id}")
 async def get_usuario(request, usuario_id: int):
     #busca usuario por id
@@ -565,6 +603,43 @@ async def get_usuario(request, usuario_id: int):
     if data and "error" not in data:
         return data
     return api.create_response(request, {"error": "Usuario no encontrado o no autorizado"}, status=404)
+
+@api.put("/auth/usuario/{usuario_id}")
+async def update_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSchema):
+    #actualizar usuario desde panel admin
+    token = get_token(request)
+    datos = payload.dict(exclude_unset=True)
+    #mapear rol_id a rol
+    if "rol_id" in datos and datos["rol_id"] is not None:
+        datos["rol"] = datos.pop("rol_id")
+        
+    res = await auth_client.actualizar_usuario(usuario_id, datos, token, partial=False)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+    return res
+
+@api.patch("/auth/usuario/{usuario_id}")
+async def patch_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSchema):
+    #actualizacion parcial de usuario
+    token = get_token(request)
+    datos = payload.dict(exclude_unset=True)
+    #mapear rol_id a rol
+    if "rol_id" in datos and datos["rol_id"] is not None:
+        datos["rol"] = datos.pop("rol_id")
+        
+    res = await auth_client.actualizar_usuario(usuario_id, datos, token, partial=True)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+    return res
+
+@api.delete("/auth/usuario/{usuario_id}")
+async def delete_usuario_crud(request, usuario_id: int):
+    #eliminar usuario
+    token = get_token(request)
+    res = await auth_client.eliminar_usuario(usuario_id, token)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+    return res
 
 @api.get("/citas/lista-espera")
 async def get_lista_espera_api(request):
