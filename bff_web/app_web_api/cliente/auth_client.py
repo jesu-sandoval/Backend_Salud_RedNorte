@@ -54,3 +54,19 @@ async def eliminar_usuario(usuario_id: int, token: str = None):
     url = f"{AUTH_SERVICE_URL}usuario/{usuario_id}/"
     headers = {"Authorization": token} if token else {}
     return await call_service("DELETE", url, headers=headers)
+
+async def solicitar_recuperacion(email: str):
+    #solicita codigo de recuperacion
+    url = f"{AUTH_SERVICE_URL}solicitar-recuperacion/"
+    return await call_service("POST", url, json={"email": email})
+
+async def verificar_codigo(email: str, codigo: str):
+    #verifica codigo de recuperacion
+    url = f"{AUTH_SERVICE_URL}verificar-codigo/"
+    return await call_service("POST", url, json={"email": email, "codigo": codigo})
+
+async def restablecer_contrasena(email: str, codigo: str, password: str):
+    #restablece contrasena
+    url = f"{AUTH_SERVICE_URL}restablecer-contrasena/"
+    payload = {"email": email, "codigo": codigo, "password": password}
+    return await call_service("POST", url, json=payload)

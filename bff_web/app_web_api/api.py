@@ -98,6 +98,18 @@ class ProcedimientoTipoCRUDSchema(Schema):
     precio_base: int = None
     nivel_urgencia: int = None
 
+class SolicitarRecuperacionSchema(Schema):
+    email: str
+
+class VerificarCodigoSchema(Schema):
+    email: str
+    codigo: str
+
+class RestablecerContrasenaSchema(Schema):
+    email: str
+    codigo: str
+    password: str
+
 class CitaReservaSchema(Schema):
     paciente_id: int
     personal: int
@@ -342,7 +354,46 @@ async def catalogos(request):
             med["first_name"] = med["nombre_completo"]
             med["last_name"] = ""
     
-    return data
+        return data
+
+
+@api.post("/auth/solicitar-recuperacion")
+async def solicitar_recuperacion_api(request, payload: SolicitarRecuperacionSchema):
+    #solicita codigo y envia correo de recuperacion
+    res = await auth_client.solicitar_recuperacion(payload.email)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+        
+    codigo = res.get("codigo")
+    #enviar correo con el codigo mediante resend
+    try:
+        #orquestar envio de correo usando resend
+        resend_service.enviar_correo(
+            destinatario=payload.email,
+            asunto="Codigo de Recuperacion - Salud Red Norte",
+            html=f"<p>Hola,</p><p>Has solicitado restablecer tu contrasena. Tu codigo de verificacion es:</p><h3>{codigo}</h3><p>Este codigo expira en 15 minutos.</p>"
+        )
+    except Exception as e:
+        print(f"AVISO: No se pudo enviar el correo de recuperacion: {str(e)}")
+        
+    return {"mensaje": "Codigo de recuperacion enviado con exito"}
+
+@api.post("/auth/verificar-codigo")
+async def verificar_codigo_api(request, payload: VerificarCodigoSchema):
+    #verifica codigo ingresado por el usuario
+    res = await auth_client.verificar_codigo(payload.email, payload.codigo)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+    return res
+
+@api.post("/auth/restablecer-contrasena")
+async def restablecer_contrasena_api(request, payload: RestablecerContrasenaSchema):
+    #restablece la contrasena del usuario
+    res = await auth_client.restablecer_contrasena(payload.email, payload.codigo, payload.password)
+    if isinstance(res, dict) and "error" in res:
+        return api.create_response(request, res, status=res.get("status_code", 400))
+    return res
+
 
 class LoginSchema(Schema):
     email: str

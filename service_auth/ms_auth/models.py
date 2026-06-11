@@ -22,5 +22,14 @@ class Usuario(AbstractUser):
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'rut']
+
+class CodigoRecuperacion(models.Model):
+    email = models.EmailField(db_index=True)
+    codigo = models.CharField(max_length=6)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    usado = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Codigo para {self.email}: {self.codigo}"
  
  
