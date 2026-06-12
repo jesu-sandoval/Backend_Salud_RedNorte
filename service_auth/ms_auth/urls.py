@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import RolViewSet
+from .views import RolViewSet, CargoViewSet
 from ms_auth.views import UsuarioViewSet
  
 
@@ -9,6 +9,7 @@ router = DefaultRouter()
 #genera la url rolescon los enpoints 
 router.register(r'rol', RolViewSet)
 router.register(r'usuario', UsuarioViewSet)
+router.register(r'cargo', CargoViewSet)
 
 from rest_framework_simplejwt.views import TokenRefreshView
 from .views import CustomTokenObtainPairView, SolicitarRecuperacionView, VerificarCodigoView, RestablecerContrasenaView

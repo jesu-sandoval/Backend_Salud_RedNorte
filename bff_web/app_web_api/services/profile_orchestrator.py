@@ -32,6 +32,7 @@ async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
             "foto": user_data.get("foto") or "",
             "sexo": user_data.get("sexo") or "",
             "rol_id": user_data.get("rol") or 3,
+            "cargo_id": user_data.get("cargo"),
         },
         "ficha_medica": ficha_data,
         "citas": citas_data

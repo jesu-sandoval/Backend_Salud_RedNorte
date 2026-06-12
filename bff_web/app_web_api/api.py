@@ -61,6 +61,12 @@ class UsuarioCRUDSchema(Schema):
     firma: str = None
     rol: int = None
     rol_id: int = None
+    cargo: int = None
+    cargo_id: int = None
+
+class CargoCRUDSchema(Schema):
+    id: int = None
+    nombre: str = None
 
 class SucursalCRUDSchema(Schema):
     id: int = None
@@ -659,65 +665,84 @@ async def eliminar_medicamento(request, id: int):
     return await call_service("DELETE", f"{url_base}medicamento/{id}/")
 
 
+def transformar_usuario_response(user):
+    if isinstance(user, dict):
+        if "rol" in user:
+            user["rol_id"] = user.get("rol")
+        if "cargo" in user:
+            user["cargo_id"] = user.get("cargo")
+    return user
+
 @api.get("/auth/usuario")
 async def list_usuarios(request):
-    #lista todos los usuarios
+#usuarios
     token = get_token(request)
     data = await auth_client.get_usuarios(token)
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=data.get("status_code", 400))
+    if isinstance(data, list):
+        data = [transformar_usuario_response(u) for u in data]
     return data
 
 @api.post("/auth/usuario")
 async def create_usuario_crud(request, payload: UsuarioCRUDSchema):
-    #crear usuario desde panel admin
+#crear
     token = get_token(request)
     datos = payload.dict(exclude_unset=True)
-    #mapear rol_id a rol
+#rol
     if "rol_id" in datos and datos["rol_id"] is not None:
         datos["rol"] = datos.pop("rol_id")
+#cargo
+    if "cargo_id" in datos and datos["cargo_id"] is not None:
+        datos["cargo"] = datos.pop("cargo_id")
     
     res = await auth_client.crear_usuario_admin(datos, token)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
-    return res
+    return transformar_usuario_response(res)
 
 @api.get("/auth/usuario/{usuario_id}")
 async def get_usuario(request, usuario_id: int):
-    #busca usuario por id
+#buscar
     token = get_token(request)
     data = await auth_client.get_user_data(usuario_id, token)
     if data and "error" not in data:
-        return data
+        return transformar_usuario_response(data)
     return api.create_response(request, {"error": "Usuario no encontrado o no autorizado"}, status=404)
 
 @api.put("/auth/usuario/{usuario_id}")
 async def update_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSchema):
-    #actualizar usuario desde panel admin
+#actualizar
     token = get_token(request)
     datos = payload.dict(exclude_unset=True)
-    #mapear rol_id a rol
+#rol
     if "rol_id" in datos and datos["rol_id"] is not None:
         datos["rol"] = datos.pop("rol_id")
+#cargo
+    if "cargo_id" in datos and datos["cargo_id"] is not None:
+        datos["cargo"] = datos.pop("cargo_id")
         
     res = await auth_client.actualizar_usuario(usuario_id, datos, token, partial=False)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
-    return res
+    return transformar_usuario_response(res)
 
 @api.patch("/auth/usuario/{usuario_id}")
 async def patch_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSchema):
-    #actualizacion parcial de usuario
+#parcial
     token = get_token(request)
     datos = payload.dict(exclude_unset=True)
-    #mapear rol_id a rol
+#rol
     if "rol_id" in datos and datos["rol_id"] is not None:
         datos["rol"] = datos.pop("rol_id")
+#cargo
+    if "cargo_id" in datos and datos["cargo_id"] is not None:
+        datos["cargo"] = datos.pop("cargo_id")
         
     res = await auth_client.actualizar_usuario(usuario_id, datos, token, partial=True)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
-    return res
+    return transformar_usuario_response(res)
 
 @api.delete("/auth/usuario/{usuario_id}")
 async def delete_usuario_crud(request, usuario_id: int):
@@ -727,6 +752,53 @@ async def delete_usuario_crud(request, usuario_id: int):
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
     return res
+
+
+#cargos
+@api.get("/cargos")
+async def list_cargos(request):
+    url_base = os.getenv("AUTH_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("GET", f"{url_base}cargo/", headers=headers)
+
+@api.post("/cargos")
+async def create_cargo(request, payload: CargoCRUDSchema):
+    url_base = os.getenv("AUTH_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    datos = payload.dict(exclude_unset=True)
+    return await call_service("POST", f"{url_base}cargo/", json=datos, headers=headers)
+
+@api.get("/cargos/{cargo_id}")
+async def get_cargo(request, cargo_id: int):
+    url_base = os.getenv("AUTH_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("GET", f"{url_base}cargo/{cargo_id}/", headers=headers)
+
+@api.put("/cargos/{cargo_id}")
+async def update_cargo(request, cargo_id: int, payload: CargoCRUDSchema):
+    url_base = os.getenv("AUTH_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    datos = payload.dict(exclude_unset=True)
+    return await call_service("PUT", f"{url_base}cargo/{cargo_id}/", json=datos, headers=headers)
+
+@api.patch("/cargos/{cargo_id}")
+async def patch_cargo(request, cargo_id: int, payload: CargoCRUDSchema):
+    url_base = os.getenv("AUTH_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    datos = payload.dict(exclude_unset=True)
+    return await call_service("PATCH", f"{url_base}cargo/{cargo_id}/", json=datos, headers=headers)
+
+@api.delete("/cargos/{cargo_id}")
+async def delete_cargo(request, cargo_id: int):
+    url_base = os.getenv("AUTH_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("DELETE", f"{url_base}cargo/{cargo_id}/", headers=headers)
 
 
 # --- CRUD de Sucursales ---

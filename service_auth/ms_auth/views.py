@@ -1,8 +1,8 @@
 from django.shortcuts import render
 
 from rest_framework import viewsets, permissions
-from .models import Rol, Usuario
-from .serializers import RolSerializer, UsuarioSerializer
+from .models import Rol, Usuario, Cargo
+from .serializers import RolSerializer, UsuarioSerializer, CargoSerializer
 
 from .permissions import  EsAdministrador
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -15,6 +15,11 @@ class RolViewSet(viewsets.ModelViewSet):
     queryset = Rol.objects.all()
     serializer_class = RolSerializer 
     permission_classes = [permissions.IsAdminUser]
+
+class CargoViewSet(viewsets.ModelViewSet):
+    queryset = Cargo.objects.all()
+    serializer_class = CargoSerializer
+    permission_classes = [permissions.AllowAny]
 
 
 class UsuarioViewSet(viewsets.ModelViewSet):

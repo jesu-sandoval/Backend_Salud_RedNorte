@@ -33,8 +33,45 @@ Content-Type: application/json
 }
 
 
+### 1.5 CREAR CARGOS
+#cargos
+POST {{auth_url}}/cargo/
+Content-Type: application/json
+
+{
+    "nombre": "Medico Cirujano"
+}
+
+###
+#cargos
+POST {{auth_url}}/cargo/
+Content-Type: application/json
+
+{
+    "nombre": "Recepcionista"
+}
+
+###
+#cargos
+POST {{auth_url}}/cargo/
+Content-Type: application/json
+
+{
+    "nombre": "Personal de Limpieza"
+}
+
+###
+#cargos
+POST {{auth_url}}/cargo/
+Content-Type: application/json
+
+{
+    "nombre": "Administrador TI"
+}
+
+
 ### 2. CREAR USUARIOS
-#comentario crear usuario admin general (asume que rol admin es id 1)
+#admin
 POST {{auth_url}}/usuario/
 Content-Type: application/json
 
@@ -50,7 +87,7 @@ Content-Type: application/json
 }
 
 ###
-#comentario crear usuario medico (asume que rol medico es id 2)
+#medico
 POST {{auth_url}}/usuario/
 Content-Type: application/json
 
@@ -62,7 +99,8 @@ Content-Type: application/json
     "last_name": "Perez",
     "rut": "22222222-2",
     "telefono": "+56922222222",
-    "rol": 2
+    "rol": 2,
+    "cargo": 1
 }
 
 ###
