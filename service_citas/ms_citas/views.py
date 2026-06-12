@@ -5,12 +5,12 @@ from django.db import transaction
 
 from .models import (
     Sucursal, Especialidad, PersonalClinico, PersonalEspecialidad,
-    ProcedimientoTipo, Horario, BloqueAtencion, Cita, ListaEspera, OfertaListaEspera, Pago
+    ProcedimientoTipo, Horario, BloqueAtencion, Cita, ListaEspera, OfertaListaEspera, Pago, Contacto
 )
 from .serializers import (
     SucursalSerializer, EspecialidadSerializer, PersonalClinicoSerializer,
     PersonalEspecialidadSerializer, ProcedimientoTipoSerializer, HorarioSerializer,
-    BloqueAtencionSerializer, CitaSerializer, ListaEsperaSerializer, OfertaListaEsperaSerializer, PagoSerializer
+    BloqueAtencionSerializer, CitaSerializer, ListaEsperaSerializer, OfertaListaEsperaSerializer, PagoSerializer, ContactoSerializer
 )
 from .services import procesar_reasignacion_cupo
 from .permissions import EsPersonalAutorizado
@@ -198,3 +198,9 @@ class PagoViewSet(viewsets.ModelViewSet):
     serializer_class = PagoSerializer
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
+
+class ContactoViewSet(viewsets.ModelViewSet):
+    queryset = Contacto.objects.all()
+    serializer_class = ContactoSerializer
+    permission_classes = [permissions.AllowAny]
+

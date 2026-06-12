@@ -1,6 +1,7 @@
 ### RED NORTE - API TESTING & SEEDING ###
 
 @auth_url = http://localhost:8001/api/auth
+@citas_url = http://localhost:8003/api/citas
 
 ### 1. CREAR ROLES (LLaves foráneas)
 #comentario debe crearse primero el rol admin (id 1)
@@ -150,3 +151,31 @@ Content-Type: application/json
     "email": "maria.paciente@gmail.com",
     "password": "pacientepassword123"
 }
+
+### 4. CREAR MENSAJES DE CONTACTO (Buzón de Consultas)
+#contactos
+POST {{citas_url}}/contactos/
+Content-Type: application/json
+
+{
+    "nombre": "Andres Vera",
+    "email": "andres.vera@gmail.com",
+    "telefono": "+56988887777",
+    "mensaje": "No puedo agendar cita para cardiologia, dice que no hay bloques disponibles.",
+    "estado": "pendiente"
+}
+
+###
+#contactos
+POST {{citas_url}}/contactos/
+Content-Type: application/json
+
+{
+    "nombre": "Sofia Rojas",
+    "email": "sofia.rojas@hotmail.com",
+    "telefono": "+56977776666",
+    "mensaje": "Quisiera saber el costo del examen de esfuerzo.",
+    "estado": "respondido",
+    "respuesta": "Hola Sofia, el costo base es de $45.000 sin prevision. Saludos!"
+}
+

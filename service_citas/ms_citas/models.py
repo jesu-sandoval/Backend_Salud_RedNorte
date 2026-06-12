@@ -153,3 +153,16 @@ class Pago(models.Model):
     metodo_pago = models.CharField(max_length=50)
     fecha_pago = models.DateTimeField(null=True, blank=True)
     estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente')
+
+class Contacto(models.Model):
+    nombre = models.CharField(max_length=100)
+    email = models.EmailField()
+    telefono = models.CharField(max_length=20, null=True, blank=True)
+    asunto = models.CharField(max_length=255, null=True, blank=True)
+    mensaje = models.TextField()
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(max_length=20, default='pendiente')
+    respuesta = models.TextField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Contacto {self.id} - {self.nombre} - {self.estado}"

@@ -104,6 +104,18 @@ class ProcedimientoTipoCRUDSchema(Schema):
     precio_base: int = None
     nivel_urgencia: int = None
 
+class ContactoSchema(Schema):
+    id: int = None
+    nombre: str = None
+    email: str = None
+    telefono: str = None
+    asunto: str = None
+    mensaje: str = None
+    fecha_creacion: str = None
+    estado: str = "pendiente"
+    respuesta: str = None
+
+
 class SolicitarRecuperacionSchema(Schema):
     email: str
 
@@ -1184,6 +1196,53 @@ class AsignacionListaEsperaSchema(Schema):
 
 class RespuestaContactoSchema(Schema):
     datos: dict
+
+
+#contactos
+@api.get("/contactos")
+async def list_contactos(request):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("GET", f"{url_base}contactos/", headers=headers)
+
+@api.post("/contactos")
+async def create_contacto(request, payload: ContactoSchema):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    datos = payload.dict(exclude_unset=True)
+    return await call_service("POST", f"{url_base}contactos/", json=datos, headers=headers)
+
+@api.get("/contactos/{contacto_id}")
+async def get_contacto(request, contacto_id: int):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("GET", f"{url_base}contactos/{contacto_id}/", headers=headers)
+
+@api.put("/contactos/{contacto_id}")
+async def update_contacto(request, contacto_id: int, payload: ContactoSchema):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    datos = payload.dict(exclude_unset=True)
+    return await call_service("PUT", f"{url_base}contactos/{contacto_id}/", json=datos, headers=headers)
+
+@api.patch("/contactos/{contacto_id}")
+async def patch_contacto(request, contacto_id: int, payload: ContactoSchema):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    datos = payload.dict(exclude_unset=True)
+    return await call_service("PATCH", f"{url_base}contactos/{contacto_id}/", json=datos, headers=headers)
+
+@api.delete("/contactos/{contacto_id}")
+async def delete_contacto(request, contacto_id: int):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("DELETE", f"{url_base}contactos/{contacto_id}/", headers=headers)
 
 
 #endpoints de envio de correos mediante resend
