@@ -14,7 +14,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 class RolViewSet(viewsets.ModelViewSet):
     queryset = Rol.objects.all()
     serializer_class = RolSerializer 
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [permissions.AllowAny]
 
 class CargoViewSet(viewsets.ModelViewSet):
     queryset = Cargo.objects.all()

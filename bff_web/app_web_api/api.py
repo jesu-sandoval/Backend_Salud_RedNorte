@@ -116,6 +116,14 @@ class ContactoSchema(Schema):
     respuesta: str = None
 
 
+class HorarioSchema(Schema):
+    medico_id: int
+    dia_semana: int
+    hora_inicio: str
+    hora_fin: str
+    sede_id: int
+
+
 class SolicitarRecuperacionSchema(Schema):
     email: str
 
@@ -544,6 +552,49 @@ async def unirse_lista_espera(request, payload: ListaEsperaSchema):
     token = get_token(request)
     data = await citas_client.unirse_lista_espera(payload.dict(), token)
     if isinstance(data, dict) and ("error" in data or "detail" in data):
+        return api.create_response(request, data, status=400)
+    return data
+
+class BloqueAtencionBffSchema(Schema):
+    medico_id: int
+    fecha: str
+    hora_inicio: str
+    hora_fin: str
+
+@api.post("/citas/bloques-atencion")
+async def crear_bloque_atencion_bff(request, payload: BloqueAtencionBffSchema):
+    token = get_token(request)
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    headers = {"Authorization": token} if token else {}
+    
+    # 1. Obtener personal_id y sucursal desde medico_id
+    personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={payload.medico_id}", headers=headers)
+    if not isinstance(personal_res, list) or len(personal_res) == 0:
+        return api.create_response(request, {"error": "Médico no encontrado en personal clínico"}, status=404)
+    
+    personal_data = personal_res[0]
+    personal_id = personal_data.get("id")
+    sucursal_id = personal_data.get("sucursal")
+    
+    # 2. Obtener especialidad del personal
+    espec_res = await call_service("GET", f"{url_base}personal-especialidades/?personal={personal_id}", headers=headers)
+    if not isinstance(espec_res, list) or len(espec_res) == 0:
+        return api.create_response(request, {"error": "El médico no tiene una especialidad asignada"}, status=400)
+    
+    especialidad_id = espec_res[0].get("especialidad")
+    
+    # 3. Construir payload final para service_citas
+    datos_bloque = {
+        "personal": personal_id,
+        "sucursal": sucursal_id,
+        "especialidad": especialidad_id,
+        "fecha": payload.fecha,
+        "hora_inicio": payload.hora_inicio,
+        "hora_fin": payload.hora_fin
+    }
+    
+    data = await citas_client.crear_bloque_atencion(datos_bloque, token)
+    if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=400)
     return data
 
@@ -1243,6 +1294,63 @@ async def delete_contacto(request, contacto_id: int):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     return await call_service("DELETE", f"{url_base}contactos/{contacto_id}/", headers=headers)
+
+
+#horarios
+@api.get("/horarios")
+async def list_horarios(request, medico_id: int = None):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    params = {}
+    if medico_id:
+        token = get_token(request)
+        headers = {"Authorization": token} if token else {}
+        personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={medico_id}", headers=headers)
+        if isinstance(personal_res, list) and len(personal_res) > 0:
+            personal_id = personal_res[0].get("id")
+            params["personal_id"] = personal_id
+        else:
+            return []
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    query_str = f"?personal_id={params['personal_id']}" if "personal_id" in params else ""
+    res = await call_service("GET", f"{url_base}horarios/{query_str}", headers=headers)
+    if isinstance(res, list):
+        for h in res:
+            h["medico_id"] = medico_id
+            h["sede_id"] = h.get("sucursal")
+    return res
+
+@api.post("/horarios")
+async def create_horario(request, payload: HorarioSchema):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={payload.medico_id}", headers=headers)
+    if isinstance(personal_res, list) and len(personal_res) > 0:
+        personal_id = personal_res[0].get("id")
+    else:
+        return api.create_response(request, {"error": "Medico no encontrado"}, status=404)
+    
+    datos = {
+        "personal": personal_id,
+        "sucursal": payload.sede_id,
+        "dia_semana": payload.dia_semana,
+        "hora_inicio": payload.hora_inicio,
+        "hora_fin": payload.hora_fin
+    }
+    res = await call_service("POST", f"{url_base}horarios/", json=datos, headers=headers)
+    if isinstance(res, dict) and "id" in res:
+        res["medico_id"] = payload.medico_id
+        res["sede_id"] = payload.sede_id
+    return res
+
+@api.delete("/horarios/{horario_id}")
+async def delete_horario(request, horario_id: int):
+    url_base = os.getenv("CITAS_SERVICE_URL")
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    return await call_service("DELETE", f"{url_base}horarios/{horario_id}/", headers=headers)
+
 
 
 #endpoints de envio de correos mediante resend

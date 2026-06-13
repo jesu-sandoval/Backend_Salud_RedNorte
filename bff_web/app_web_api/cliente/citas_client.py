@@ -82,3 +82,8 @@ async def get_todas_las_citas(token: str = None):
     headers = {"Authorization": token} if token else {}
     url = f"{CITAS_SERVICE_URL}citas/"
     return await call_service("GET", url, headers=headers, timeout=LIST_TIMEOUT)
+
+async def crear_bloque_atencion(datos_bloque: dict, token: str = None):
+    #crear bloque de atencion manual
+    headers = {"Authorization": token} if token else {}
+    return await call_service("POST", f"{CITAS_SERVICE_URL}bloques-atencion/", json=datos_bloque, headers=headers)
