@@ -28,7 +28,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Usuario
-        fields = ["id", "username", "password", "first_name", "last_name", "email", "rut", "telefono", "fecha_nacimiento", "rol", "rol_nombre", "cargo", "cargo_nombre", "is_staff", "sexo", "foto", "firma"]
+        fields = ["id", "username", "password", "first_name", "last_name", "email", "rut", "dv", "telefono", "fecha_nacimiento", "rol", "rol_nombre", "cargo", "cargo_nombre", "is_staff", "sexo", "foto", "firma"]
 
     def validate_rut(self, value):
         return value.strip()

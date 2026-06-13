@@ -10,12 +10,12 @@ class AlergiaSerializer(serializers.ModelSerializer):
 class MedicamentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Medicamento
-        fields = ['id', 'nombre', 'principio_activo', 'presentacion']
+        fields = ['id', 'codigo', 'nombre', 'principio_activo', 'presentacion']
 
 class EnfermedadCie10Serializer(serializers.ModelSerializer):
     class Meta:
         model = EnfermedadCie10
-        fields = ['id', 'codigo', 'descripcion', 'nivel_riesgo']
+        fields = ['id', 'codigo', 'descripcion', 'nivel_riesgo', 'peso_riesgo']
 
 class FichaMedicaSerializer(serializers.ModelSerializer): 
     paciente_detalle = serializers.SerializerMethodField()

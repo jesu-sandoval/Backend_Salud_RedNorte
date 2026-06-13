@@ -119,6 +119,7 @@ class ListaEspera(models.Model):
     ]
     paciente_id = models.IntegerField(db_index=True)
     especialidad = models.ForeignKey(Especialidad, on_delete=models.CASCADE)
+    sucursal = models.ForeignKey(Sucursal, on_delete=models.SET_NULL, null=True, blank=True)
     procedimiento_tipo = models.ForeignKey(ProcedimientoTipo, on_delete=models.SET_NULL, null=True, blank=True)
     medico_preferido = models.ForeignKey(PersonalClinico, on_delete=models.SET_NULL, null=True, blank=True)
     hora_inicio_pref = models.TimeField()

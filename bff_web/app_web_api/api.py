@@ -67,6 +67,7 @@ class RegistroSchema(Schema):
     last_name: str = ""
     email: str = ""
     rut: str = ""
+    dv: str = ""
     telefono: str = ""
     fecha_nacimiento: str = ""
     sexo: str = ""
@@ -78,6 +79,7 @@ class UsuarioCRUDSchema(Schema):
     last_name: str = ""
     email: str = ""
     rut: str = ""
+    dv: str = None
     telefono: str = ""
     fecha_nacimiento: str = None
     sexo: str = ""
@@ -301,6 +303,26 @@ async def cancelar_cita(request, cita_id: int):
                 )
             except Exception as email_err:
                 print(f"error al enviar correo de cancelacion: {str(email_err)}")
+
+            try:
+                cita_actualizada = await call_service("GET", url_detalle, headers=headers)
+                if isinstance(cita_actualizada, dict) and cita_actualizada.get("estado") == "pendiente_confirmacion":
+                    detalles_reasig = await resolver_detalles_cita_para_correo(cita_actualizada, token)
+                    datos_correo_reasig = {
+                        "paciente_nombre": cita_actualizada.get("nombre_contacto") or "Paciente",
+                        "fecha": cita_actualizada.get("fecha_cita"),
+                        "hora": cita_actualizada.get("hora_cita")[:5] if cita_actualizada.get("hora_cita") else "",
+                        "sucursal_nombre": detalles_reasig["sucursal_nombre"],
+                        "especialidad_nombre": detalles_reasig["especialidad_nombre"],
+                        "medico_nombre": detalles_reasig["medico_nombre"],
+                        "email_contacto": cita_actualizada.get("email_contacto")
+                    }
+                    await asyncio.to_thread(
+                        resend_service.enviar_asignacion_lista_espera,
+                        datos_correo_reasig
+                    )
+            except Exception as reasig_err:
+                print(f"error al enviar correo de reasignacion en cancelacion: {str(reasig_err)}")
                 
     return data
 
@@ -315,6 +337,62 @@ async def get_cita_detalle(request, cita_id: int):
     if "error" in data:
         return api.create_response(request, data, status=data.get("status_code", 404))
     return data
+
+@api.patch("/citas/{cita_id}/confirmar-paciente")
+async def confirmar_cita_paciente_bff(request, cita_id: int):
+    token = get_token(request)
+    data = await citas_client.confirmar_cita_paciente(cita_id, token)
+    if isinstance(data, dict) and "error" in data:
+        return api.create_response(request, data, status=400)
+        
+    try:
+        detalles = await resolver_detalles_cita_para_correo(data, token)
+        datos_correo = {
+            "paciente_nombre": data.get("nombre_contacto") or "Paciente",
+            "fecha": data.get("fecha_cita"),
+            "hora": data.get("hora_cita")[:5] if data.get("hora_cita") else "",
+            "sucursal_nombre": detalles["sucursal_nombre"],
+            "especialidad_nombre": detalles["especialidad_nombre"],
+            "medico_nombre": detalles["medico_nombre"],
+            "email_contacto": data.get("email_contacto")
+        }
+        await asyncio.to_thread(
+            resend_service.enviar_confirmacion_reserva,
+            datos_correo
+        )
+    except Exception as email_err:
+        print(f"error al enviar correo de confirmacion: {str(email_err)}")
+        
+    return data
+
+@api.patch("/citas/{cita_id}/rechazar-paciente")
+async def rechazar_cita_paciente_bff(request, cita_id: int):
+    token = get_token(request)
+    data = await citas_client.rechazar_cita_paciente(cita_id, token)
+    if isinstance(data, dict) and "error" in data:
+        return api.create_response(request, data, status=400)
+        
+    if isinstance(data, dict) and data.get("estado") == "pendiente_confirmacion":
+        try:
+            detalles = await resolver_detalles_cita_para_correo(data, token)
+            datos_correo = {
+                "paciente_nombre": data.get("nombre_contacto") or "Paciente",
+                "fecha": data.get("fecha_cita"),
+                "hora": data.get("hora_cita")[:5] if data.get("hora_cita") else "",
+                "sucursal_nombre": detalles["sucursal_nombre"],
+                "especialidad_nombre": detalles["especialidad_nombre"],
+                "medico_nombre": detalles["medico_nombre"],
+                "email_contacto": data.get("email_contacto")
+            }
+            await asyncio.to_thread(
+                resend_service.enviar_asignacion_lista_espera,
+                datos_correo
+            )
+        except Exception as email_err:
+            print(f"error al enviar correo de asignacion por rechazo: {str(email_err)}")
+            
+    return data
+
 
 @api.get("/citas")
 async def get_todas_las_citas_api(request):
@@ -365,6 +443,38 @@ async def get_todas_las_citas_api(request):
         
     return citas_enriquecidas
 
+def format_rut_chileno(rut_val, dv_val=None):
+    if not rut_val:
+        return ""
+    clean_rut = "".join(c for c in str(rut_val) if c.isalnum())
+    
+    if not dv_val and "-" in str(rut_val):
+        parts = str(rut_val).split("-")
+        clean_rut = "".join(c for c in parts[0] if c.isalnum())
+        dv_val = "".join(c for c in parts[1] if c.isalnum())
+    elif not dv_val and len(clean_rut) > 1:
+        suma = 0
+        factor = 2
+        for c in reversed(clean_rut):
+            if c.isdigit():
+                suma += int(c) * factor
+                factor = 2 if factor == 7 else factor + 1
+        dv_esperado = 11 - (suma % 11)
+        if dv_esperado == 11:
+            dv_val = '0'
+        elif dv_esperado == 10:
+            dv_val = 'K'
+        else:
+            dv_val = str(dv_esperado)
+            
+    formatted_rut = ""
+    for idx, char in enumerate(reversed(clean_rut)):
+        formatted_rut = char + ("." if idx > 0 and idx % 3 == 0 else "") + formatted_rut
+        
+    if dv_val:
+        return f"{formatted_rut}-{str(dv_val).upper()}"
+    return formatted_rut
+
 @api.get("/catalogos")
 async def catalogos(request): 
     data = await citas_client.get_catalogos()
@@ -388,8 +498,22 @@ async def catalogos(request):
             u_data = users_map[u_id]
             med["first_name"] = u_data.get('first_name', '')
             med["last_name"] = u_data.get('last_name', '')
+            med["rut"] = u_data.get('rut', '')
+            med["dv"] = u_data.get('dv', '')
+            
+            # Formatear RUT y DV para evitar nulos y agregar consistencia
+            if med["rut"] and not med["dv"]:
+                formatted_temp = format_rut_chileno(med["rut"], None)
+                if "-" in formatted_temp:
+                    med["dv"] = formatted_temp.split("-")[1]
+            
             nombre_auth = f"{med['first_name']} {med['last_name']}".strip()
-            med["nombre_completo"] = nombre_auth if nombre_auth else u_data.get('username')
+            rut_formateado = format_rut_chileno(med["rut"], med["dv"])
+            if rut_formateado:
+                med["nombre_completo"] = f"Dr. {nombre_auth} ({rut_formateado})"
+            else:
+                med["nombre_completo"] = f"Dr. {nombre_auth}" if nombre_auth else u_data.get('username')
+                
             med["foto"] = u_data.get("foto") or "https://cdn-icons-png.flaticon.com/512/3774/3774299.png"
             med["firma"] = u_data.get("firma", "")
         else:
@@ -573,7 +697,19 @@ async def reservar_cita(request, payload: CitaReservaSchema): #inicio reservar
 @api.post("/citas/lista-espera")
 async def unirse_lista_espera(request, payload: ListaEsperaSchema):
     token = get_token(request)
-    data = await citas_client.unirse_lista_espera(payload.dict(), token)
+    payload_dict = payload.dict()
+    
+    # Traducir medico_preferido (que viene como usuario_id desde el frontend) a personal_id
+    if payload_dict.get('medico_preferido'):
+        usuario_id = payload_dict['medico_preferido']
+        url_base = os.getenv("CITAS_SERVICE_URL")
+        headers = {"Authorization": token} if token else {}
+        personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={usuario_id}", headers=headers)
+        personal_list = extract_results(personal_res)
+        if isinstance(personal_list, list) and len(personal_list) > 0:
+            payload_dict['medico_preferido'] = personal_list[0].get("id")
+
+    data = await citas_client.unirse_lista_espera(payload_dict, token)
     if isinstance(data, dict) and ("error" in data or "detail" in data):
         return api.create_response(request, data, status=400)
     return data
@@ -592,19 +728,21 @@ async def crear_bloque_atencion_bff(request, payload: BloqueAtencionBffSchema):
     
     # 1. Obtener personal_id y sucursal desde medico_id
     personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={payload.medico_id}", headers=headers)
-    if not isinstance(personal_res, list) or len(personal_res) == 0:
+    personal_list = extract_results(personal_res)
+    if not isinstance(personal_list, list) or len(personal_list) == 0:
         return api.create_response(request, {"error": "Médico no encontrado en personal clínico"}, status=404)
     
-    personal_data = personal_res[0]
+    personal_data = personal_list[0]
     personal_id = personal_data.get("id")
     sucursal_id = personal_data.get("sucursal")
     
     # 2. Obtener especialidad del personal
     espec_res = await call_service("GET", f"{url_base}personal-especialidades/?personal={personal_id}", headers=headers)
-    if not isinstance(espec_res, list) or len(espec_res) == 0:
+    espec_list = extract_results(espec_res)
+    if not isinstance(espec_list, list) or len(espec_list) == 0:
         return api.create_response(request, {"error": "El médico no tiene una especialidad asignada"}, status=400)
     
-    especialidad_id = espec_res[0].get("especialidad")
+    especialidad_id = espec_list[0].get("especialidad")
     
     # 3. Construir payload final para service_citas
     datos_bloque = {
@@ -619,6 +757,28 @@ async def crear_bloque_atencion_bff(request, payload: BloqueAtencionBffSchema):
     data = await citas_client.crear_bloque_atencion(datos_bloque, token)
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=400)
+
+    # Verificar si hubo una cita asignada automáticamente desde la lista de espera
+    if isinstance(data, dict) and "cita_asignada" in data:
+        cita_asignada = data["cita_asignada"]
+        try:
+            detalles = await resolver_detalles_cita_para_correo(cita_asignada, token)
+            datos_correo = {
+                "paciente_nombre": cita_asignada.get("nombre_contacto") or "Paciente",
+                "fecha": cita_asignada.get("fecha_cita"),
+                "hora": cita_asignada.get("hora_cita")[:5] if cita_asignada.get("hora_cita") else "",
+                "sucursal_nombre": detalles["sucursal_nombre"],
+                "especialidad_nombre": detalles["especialidad_nombre"],
+                "medico_nombre": detalles["medico_nombre"],
+                "email_contacto": cita_asignada.get("email_contacto")
+            }
+            await asyncio.to_thread(
+                resend_service.enviar_asignacion_lista_espera,
+                datos_correo
+            )
+        except Exception as email_err:
+            print(f"error al enviar correo de asignacion lista espera: {str(email_err)}")
+            
     return data
 
 @api.get("/dashboard-medico")
@@ -685,7 +845,7 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
 async def listar_medicamentos(request):
     #lista medicamentos
     url_base = os.getenv("FICHA_SERVICE_URL")
-    url = f"{url_base}medicamento/"
+    url = f"{url_base}medicamentos/"
     data = await call_service("GET", url)
     return unwrap_or_error(request, data) if "error" not in data else []
 
@@ -738,17 +898,17 @@ async def eliminar_alergia(request, id: int):
 @api.post("/ficha/medicamentos")
 async def crear_medicamento(request, payload: MedicamentoSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return forward_response(request, await call_service("POST", f"{url_base}medicamento/", json=payload.dict()))
+    return forward_response(request, await call_service("POST", f"{url_base}medicamentos/", json=payload.dict()))
 
 @api.put("/ficha/medicamentos/{id}")
 async def actualizar_medicamento(request, id: int, payload: MedicamentoSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return forward_response(request, await call_service("PUT", f"{url_base}medicamento/{id}/", json=payload.dict()))
+    return forward_response(request, await call_service("PUT", f"{url_base}medicamentos/{id}/", json=payload.dict()))
 
 @api.delete("/ficha/medicamentos/{id}")
 async def eliminar_medicamento(request, id: int):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return forward_response(request, await call_service("DELETE", f"{url_base}medicamento/{id}/"))
+    return forward_response(request, await call_service("DELETE", f"{url_base}medicamentos/{id}/"))
 
 
 def transformar_usuario_response(user):
@@ -1338,21 +1498,40 @@ async def list_horarios(request, medico_id: int = None):
         token = get_token(request)
         headers = {"Authorization": token} if token else {}
         personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={medico_id}", headers=headers)
-        if isinstance(personal_res, list) and len(personal_res) > 0:
-            personal_id = personal_res[0].get("id")
+        personal_list = extract_results(personal_res)
+        if isinstance(personal_list, list) and len(personal_list) > 0:
+            personal_id = personal_list[0].get("id")
             params["personal_id"] = personal_id
         else:
-            return []
+            # Fallback: create personal-clinico record if user exists in service_auth
+            user_data = await auth_client.get_user_data(medico_id, token)
+            if user_data and "error" not in user_data:
+                pc_payload = {
+                    "usuario_id": medico_id,
+                    "sucursal": 1,
+                    "registro_profesional": f"REG-{medico_id}",
+                    "activo": True
+                }
+                pc_res = await call_service("POST", f"{url_base}personal-clinico/", json=pc_payload, headers=headers)
+                if pc_res and "id" in pc_res:
+                    params["personal_id"] = pc_res.get("id")
+                else:
+                    return []
+            else:
+                return []
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     query_str = f"?personal_id={params['personal_id']}" if "personal_id" in params else ""
     res = await call_service("GET", f"{url_base}horarios/{query_str}", headers=headers)
     res = unwrap_or_error(request, res)
-    if isinstance(res, list):
-        for h in res:
+    res_list = extract_results(res)
+    if isinstance(res_list, list):
+        for h in res_list:
             h["medico_id"] = medico_id
             h["sede_id"] = h.get("sucursal")
-    return res
+        return res_list
+    return res_list
+
 
 @api.post("/horarios")
 async def create_horario(request, payload: HorarioSchema):
@@ -1360,10 +1539,26 @@ async def create_horario(request, payload: HorarioSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={payload.medico_id}", headers=headers)
-    if isinstance(personal_res, list) and len(personal_res) > 0:
-        personal_id = personal_res[0].get("id")
+    personal_list = extract_results(personal_res)
+    if isinstance(personal_list, list) and len(personal_list) > 0:
+        personal_id = personal_list[0].get("id")
     else:
-        return api.create_response(request, {"error": "Medico no encontrado"}, status=404)
+        # Fallback: create personal-clinico record if user exists in service_auth
+        user_data = await auth_client.get_user_data(payload.medico_id, token)
+        if user_data and "error" not in user_data:
+            pc_payload = {
+                "usuario_id": payload.medico_id,
+                "sucursal": payload.sede_id or 1,
+                "registro_profesional": f"REG-{payload.medico_id}",
+                "activo": True
+            }
+            pc_res = await call_service("POST", f"{url_base}personal-clinico/", json=pc_payload, headers=headers)
+            if pc_res and "id" in pc_res:
+                personal_id = pc_res.get("id")
+            else:
+                return api.create_response(request, {"error": "No se pudo crear el perfil clinico para el medico"}, status=400)
+        else:
+            return api.create_response(request, {"error": "Medico no encontrado"}, status=404)
     
     datos = {
         "personal": personal_id,

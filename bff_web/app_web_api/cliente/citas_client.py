@@ -87,3 +87,14 @@ async def crear_bloque_atencion(datos_bloque: dict, token: str = None):
     #crear bloque de atencion manual
     headers = {"Authorization": token} if token else {}
     return await call_service("POST", f"{CITAS_SERVICE_URL}bloques-atencion/", json=datos_bloque, headers=headers)
+
+async def confirmar_cita_paciente(cita_id: int, token: str):
+    # confirma cita asignada
+    headers = {"Authorization": token} if token else {}
+    return await call_service("PATCH", f"{CITAS_SERVICE_URL}citas/{cita_id}/confirmar_paciente/", headers=headers)
+
+async def rechazar_cita_paciente(cita_id: int, token: str):
+    # rechaza cita asignada
+    headers = {"Authorization": token} if token else {}
+    return await call_service("PATCH", f"{CITAS_SERVICE_URL}citas/{cita_id}/rechazar_paciente/", headers=headers)
+
