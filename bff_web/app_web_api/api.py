@@ -9,6 +9,30 @@ from .services.citas_orchestrator import procesar_atencion_clinica
 from .services import resend_service
 from .cliente import citas_client, auth_client, ficha_client
 from .cliente.utils import extract_results, get_token, call_service
+
+def forward_response(request, data):
+    if isinstance(data, dict) and "error" in data:
+        status_code = data.get("status_code", 400)
+        try:
+            status_code = int(status_code)
+            if status_code < 100 or status_code > 599:
+                status_code = 400
+        except:
+            status_code = 400
+        return api.create_response(request, data, status=status_code)
+    return data
+
+def unwrap_or_error(request, data):
+    if isinstance(data, dict) and "error" in data:
+        status_code = data.get("status_code", 400)
+        try:
+            status_code = int(status_code)
+            if status_code < 100 or status_code > 599:
+                status_code = 400
+        except:
+            status_code = 400
+        return api.create_response(request, data, status=status_code)
+    return extract_results(data)
 class PacienteSchema(Schema):
     nombre: str = ""
     rut: str = ""
@@ -379,9 +403,8 @@ async def catalogos(request):
             #valida nombre para el front
             med["first_name"] = med["nombre_completo"]
             med["last_name"] = ""
-    
-        return data
-
+            
+    return data
 
 @api.post("/auth/solicitar-recuperacion")
 async def solicitar_recuperacion_api(request, payload: SolicitarRecuperacionSchema):
@@ -664,7 +687,7 @@ async def listar_medicamentos(request):
     url_base = os.getenv("FICHA_SERVICE_URL")
     url = f"{url_base}medicamento/"
     data = await call_service("GET", url)
-    return extract_results(data) if "error" not in data else []
+    return unwrap_or_error(request, data) if "error" not in data else []
 
 @api.get("/ficha/enfermedades")
 async def listar_enfermedades(request):
@@ -672,7 +695,7 @@ async def listar_enfermedades(request):
     url_base = os.getenv("FICHA_SERVICE_URL")
     url = f"{url_base}enfermedades/"
     data = await call_service("GET", url)
-    return extract_results(data) if "error" not in data else []
+    return unwrap_or_error(request, data) if "error" not in data else []
 
 @api.get("/ficha/alergias")
 async def listar_alergias(request):
@@ -680,52 +703,52 @@ async def listar_alergias(request):
     url_base = os.getenv("FICHA_SERVICE_URL")
     url = f"{url_base}alergia/"
     data = await call_service("GET", url)
-    return extract_results(data) if "error" not in data else []
+    return unwrap_or_error(request, data) if "error" not in data else []
 
 @api.post("/ficha/enfermedades")
 async def crear_enfermedad(request, payload: EnfermedadSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("POST", f"{url_base}enfermedades/", json=payload.dict())
+    return forward_response(request, await call_service("POST", f"{url_base}enfermedades/", json=payload.dict()))
 
 @api.put("/ficha/enfermedades/{id}")
 async def actualizar_enfermedad(request, id: int, payload: EnfermedadSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("PUT", f"{url_base}enfermedades/{id}/", json=payload.dict())
+    return forward_response(request, await call_service("PUT", f"{url_base}enfermedades/{id}/", json=payload.dict()))
 
 @api.delete("/ficha/enfermedades/{id}")
 async def eliminar_enfermedad(request, id: int):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("DELETE", f"{url_base}enfermedades/{id}/")
+    return forward_response(request, await call_service("DELETE", f"{url_base}enfermedades/{id}/"))
 
 @api.post("/ficha/alergias")
 async def crear_alergia(request, payload: AlergiaSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("POST", f"{url_base}alergia/", json=payload.dict())
+    return forward_response(request, await call_service("POST", f"{url_base}alergia/", json=payload.dict()))
 
 @api.put("/ficha/alergias/{id}")
 async def actualizar_alergia(request, id: int, payload: AlergiaSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("PUT", f"{url_base}alergia/{id}/", json=payload.dict())
+    return forward_response(request, await call_service("PUT", f"{url_base}alergia/{id}/", json=payload.dict()))
 
 @api.delete("/ficha/alergias/{id}")
 async def eliminar_alergia(request, id: int):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("DELETE", f"{url_base}alergia/{id}/")
+    return forward_response(request, await call_service("DELETE", f"{url_base}alergia/{id}/"))
 
 @api.post("/ficha/medicamentos")
 async def crear_medicamento(request, payload: MedicamentoSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("POST", f"{url_base}medicamento/", json=payload.dict())
+    return forward_response(request, await call_service("POST", f"{url_base}medicamento/", json=payload.dict()))
 
 @api.put("/ficha/medicamentos/{id}")
 async def actualizar_medicamento(request, id: int, payload: MedicamentoSchema):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("PUT", f"{url_base}medicamento/{id}/", json=payload.dict())
+    return forward_response(request, await call_service("PUT", f"{url_base}medicamento/{id}/", json=payload.dict()))
 
 @api.delete("/ficha/medicamentos/{id}")
 async def eliminar_medicamento(request, id: int):
     url_base = os.getenv("FICHA_SERVICE_URL")
-    return await call_service("DELETE", f"{url_base}medicamento/{id}/")
+    return forward_response(request, await call_service("DELETE", f"{url_base}medicamento/{id}/"))
 
 
 def transformar_usuario_response(user):
@@ -743,6 +766,7 @@ async def list_usuarios(request):
     data = await auth_client.get_usuarios(token)
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=data.get("status_code", 400))
+    data = unwrap_or_error(request, data)
     if isinstance(data, list):
         data = [transformar_usuario_response(u) for u in data]
     return data
@@ -823,7 +847,8 @@ async def list_cargos(request):
     url_base = os.getenv("AUTH_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}cargo/", headers=headers)
+    res = await call_service("GET", f"{url_base}cargo/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/cargos")
 async def create_cargo(request, payload: CargoCRUDSchema):
@@ -831,14 +856,14 @@ async def create_cargo(request, payload: CargoCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("POST", f"{url_base}cargo/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}cargo/", json=datos, headers=headers))
 
 @api.get("/cargos/{cargo_id}")
 async def get_cargo(request, cargo_id: int):
     url_base = os.getenv("AUTH_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}cargo/{cargo_id}/", headers=headers)
+    return forward_response(request, await call_service("GET", f"{url_base}cargo/{cargo_id}/", headers=headers))
 
 @api.put("/cargos/{cargo_id}")
 async def update_cargo(request, cargo_id: int, payload: CargoCRUDSchema):
@@ -846,7 +871,7 @@ async def update_cargo(request, cargo_id: int, payload: CargoCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PUT", f"{url_base}cargo/{cargo_id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}cargo/{cargo_id}/", json=datos, headers=headers))
 
 @api.patch("/cargos/{cargo_id}")
 async def patch_cargo(request, cargo_id: int, payload: CargoCRUDSchema):
@@ -854,14 +879,14 @@ async def patch_cargo(request, cargo_id: int, payload: CargoCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PATCH", f"{url_base}cargo/{cargo_id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}cargo/{cargo_id}/", json=datos, headers=headers))
 
 @api.delete("/cargos/{cargo_id}")
 async def delete_cargo(request, cargo_id: int):
     url_base = os.getenv("AUTH_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}cargo/{cargo_id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}cargo/{cargo_id}/", headers=headers))
 
 
 # --- CRUD de Sucursales ---
@@ -872,7 +897,8 @@ async def list_sucursales(request):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}sucursales/", headers=headers)
+    res = await call_service("GET", f"{url_base}sucursales/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/citas/sucursales")
 async def create_sucursal(request, payload: SucursalCRUDSchema):
@@ -881,7 +907,7 @@ async def create_sucursal(request, payload: SucursalCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("POST", f"{url_base}sucursales/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}sucursales/", json=datos, headers=headers))
 
 @api.get("/citas/sucursales/{id}")
 async def get_sucursal(request, id: int):
@@ -889,7 +915,7 @@ async def get_sucursal(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}sucursales/{id}/", headers=headers)
+    return forward_response(request, await call_service("GET", f"{url_base}sucursales/{id}/", headers=headers))
 
 @api.put("/citas/sucursales/{id}")
 async def update_sucursal(request, id: int, payload: SucursalCRUDSchema):
@@ -898,7 +924,7 @@ async def update_sucursal(request, id: int, payload: SucursalCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PUT", f"{url_base}sucursales/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}sucursales/{id}/", json=datos, headers=headers))
 
 @api.patch("/citas/sucursales/{id}")
 async def patch_sucursal(request, id: int, payload: SucursalCRUDSchema):
@@ -907,7 +933,7 @@ async def patch_sucursal(request, id: int, payload: SucursalCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PATCH", f"{url_base}sucursales/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}sucursales/{id}/", json=datos, headers=headers))
 
 @api.delete("/citas/sucursales/{id}")
 async def delete_sucursal(request, id: int):
@@ -915,7 +941,7 @@ async def delete_sucursal(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}sucursales/{id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}sucursales/{id}/", headers=headers))
 
 
 # --- CRUD de Especialidades ---
@@ -926,7 +952,8 @@ async def list_especialidades(request):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}especialidades/", headers=headers)
+    res = await call_service("GET", f"{url_base}especialidades/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/citas/especialidades")
 async def create_especialidad(request, payload: EspecialidadCRUDSchema):
@@ -935,7 +962,7 @@ async def create_especialidad(request, payload: EspecialidadCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("POST", f"{url_base}especialidades/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}especialidades/", json=datos, headers=headers))
 
 @api.get("/citas/especialidades/{id}")
 async def get_especialidad(request, id: int):
@@ -943,7 +970,7 @@ async def get_especialidad(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}especialidades/{id}/", headers=headers)
+    return forward_response(request, await call_service("GET", f"{url_base}especialidades/{id}/", headers=headers))
 
 @api.put("/citas/especialidades/{id}")
 async def update_especialidad(request, id: int, payload: EspecialidadCRUDSchema):
@@ -952,7 +979,7 @@ async def update_especialidad(request, id: int, payload: EspecialidadCRUDSchema)
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PUT", f"{url_base}especialidades/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}especialidades/{id}/", json=datos, headers=headers))
 
 @api.patch("/citas/especialidades/{id}")
 async def patch_especialidad(request, id: int, payload: EspecialidadCRUDSchema):
@@ -961,7 +988,7 @@ async def patch_especialidad(request, id: int, payload: EspecialidadCRUDSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PATCH", f"{url_base}especialidades/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}especialidades/{id}/", json=datos, headers=headers))
 
 @api.delete("/citas/especialidades/{id}")
 async def delete_especialidad(request, id: int):
@@ -969,7 +996,7 @@ async def delete_especialidad(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}especialidades/{id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}especialidades/{id}/", headers=headers))
 
 
 # --- CRUD de Personal Clinico ---
@@ -980,7 +1007,8 @@ async def list_personal_clinico(request):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}personal-clinico/", headers=headers)
+    res = await call_service("GET", f"{url_base}personal-clinico/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/citas/personal-clinico")
 async def create_personal_clinico(request, payload: PersonalClinicoCRUDSchema):
@@ -992,7 +1020,7 @@ async def create_personal_clinico(request, payload: PersonalClinicoCRUDSchema):
     #mapear relacion sucursal
     if "sucursal_id" in datos and datos["sucursal_id"] is not None:
         datos["sucursal"] = datos.pop("sucursal_id")
-    return await call_service("POST", f"{url_base}personal-clinico/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}personal-clinico/", json=datos, headers=headers))
 
 @api.get("/citas/personal-clinico/{id}")
 async def get_personal_clinico(request, id: int):
@@ -1000,7 +1028,8 @@ async def get_personal_clinico(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}personal-clinico/{id}/", headers=headers)
+    res = await call_service("GET", f"{url_base}personal-clinico/{id}/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.put("/citas/personal-clinico/{id}")
 async def update_personal_clinico(request, id: int, payload: PersonalClinicoCRUDSchema):
@@ -1012,7 +1041,7 @@ async def update_personal_clinico(request, id: int, payload: PersonalClinicoCRUD
     #mapear relacion sucursal
     if "sucursal_id" in datos and datos["sucursal_id"] is not None:
         datos["sucursal"] = datos.pop("sucursal_id")
-    return await call_service("PUT", f"{url_base}personal-clinico/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}personal-clinico/{id}/", json=datos, headers=headers))
 
 @api.patch("/citas/personal-clinico/{id}")
 async def patch_personal_clinico(request, id: int, payload: PersonalClinicoCRUDSchema):
@@ -1024,7 +1053,7 @@ async def patch_personal_clinico(request, id: int, payload: PersonalClinicoCRUDS
     #mapear relacion sucursal
     if "sucursal_id" in datos and datos["sucursal_id"] is not None:
         datos["sucursal"] = datos.pop("sucursal_id")
-    return await call_service("PATCH", f"{url_base}personal-clinico/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}personal-clinico/{id}/", json=datos, headers=headers))
 
 @api.delete("/citas/personal-clinico/{id}")
 async def delete_personal_clinico(request, id: int):
@@ -1032,7 +1061,7 @@ async def delete_personal_clinico(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}personal-clinico/{id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}personal-clinico/{id}/", headers=headers))
 
 
 # --- CRUD de Personal Especialidad ---
@@ -1043,7 +1072,8 @@ async def list_personal_especialidades(request):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}personal-especialidades/", headers=headers)
+    res = await call_service("GET", f"{url_base}personal-especialidades/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/citas/personal-especialidades")
 async def create_personal_especialidad(request, payload: PersonalEspecialidadCRUDSchema):
@@ -1057,7 +1087,7 @@ async def create_personal_especialidad(request, payload: PersonalEspecialidadCRU
         datos["personal"] = datos.pop("personal_id")
     if "especialidad_id" in datos and datos["especialidad_id"] is not None:
         datos["especialidad"] = datos.pop("especialidad_id")
-    return await call_service("POST", f"{url_base}personal-especialidades/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}personal-especialidades/", json=datos, headers=headers))
 
 @api.get("/citas/personal-especialidades/{id}")
 async def get_personal_especialidad(request, id: int):
@@ -1065,7 +1095,7 @@ async def get_personal_especialidad(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}personal-especialidades/{id}/", headers=headers)
+    return forward_response(request, await call_service("GET", f"{url_base}personal-especialidades/{id}/", headers=headers))
 
 @api.put("/citas/personal-especialidades/{id}")
 async def update_personal_especialidad(request, id: int, payload: PersonalEspecialidadCRUDSchema):
@@ -1079,7 +1109,7 @@ async def update_personal_especialidad(request, id: int, payload: PersonalEspeci
         datos["personal"] = datos.pop("personal_id")
     if "especialidad_id" in datos and datos["especialidad_id"] is not None:
         datos["especialidad"] = datos.pop("especialidad_id")
-    return await call_service("PUT", f"{url_base}personal-especialidades/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}personal-especialidades/{id}/", json=datos, headers=headers))
 
 @api.patch("/citas/personal-especialidades/{id}")
 async def patch_personal_especialidad(request, id: int, payload: PersonalEspecialidadCRUDSchema):
@@ -1093,7 +1123,7 @@ async def patch_personal_especialidad(request, id: int, payload: PersonalEspecia
         datos["personal"] = datos.pop("personal_id")
     if "especialidad_id" in datos and datos["especialidad_id"] is not None:
         datos["especialidad"] = datos.pop("especialidad_id")
-    return await call_service("PATCH", f"{url_base}personal-especialidades/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}personal-especialidades/{id}/", json=datos, headers=headers))
 
 @api.delete("/citas/personal-especialidades/{id}")
 async def delete_personal_especialidad(request, id: int):
@@ -1101,7 +1131,7 @@ async def delete_personal_especialidad(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}personal-especialidades/{id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}personal-especialidades/{id}/", headers=headers))
 
 
 # --- CRUD de Procedimientos Tipo ---
@@ -1112,7 +1142,8 @@ async def list_procedimientos_tipo(request):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}procedimientos-tipo/", headers=headers)
+    res = await call_service("GET", f"{url_base}procedimientos-tipo/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/citas/procedimientos-tipo")
 async def create_procedimiento_tipo(request, payload: ProcedimientoTipoCRUDSchema):
@@ -1124,7 +1155,7 @@ async def create_procedimiento_tipo(request, payload: ProcedimientoTipoCRUDSchem
     #mapear relacion especialidad
     if "especialidad_id" in datos and datos["especialidad_id"] is not None:
         datos["especialidad"] = datos.pop("especialidad_id")
-    return await call_service("POST", f"{url_base}procedimientos-tipo/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}procedimientos-tipo/", json=datos, headers=headers))
 
 @api.get("/citas/procedimientos-tipo/{id}")
 async def get_procedimiento_tipo(request, id: int):
@@ -1132,7 +1163,7 @@ async def get_procedimiento_tipo(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}procedimientos-tipo/{id}/", headers=headers)
+    return forward_response(request, await call_service("GET", f"{url_base}procedimientos-tipo/{id}/", headers=headers))
 
 @api.put("/citas/procedimientos-tipo/{id}")
 async def update_procedimiento_tipo(request, id: int, payload: ProcedimientoTipoCRUDSchema):
@@ -1144,7 +1175,7 @@ async def update_procedimiento_tipo(request, id: int, payload: ProcedimientoTipo
     #mapear relacion especialidad
     if "especialidad_id" in datos and datos["especialidad_id"] is not None:
         datos["especialidad"] = datos.pop("especialidad_id")
-    return await call_service("PUT", f"{url_base}procedimientos-tipo/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}procedimientos-tipo/{id}/", json=datos, headers=headers))
 
 @api.patch("/citas/procedimientos-tipo/{id}")
 async def patch_procedimiento_tipo(request, id: int, payload: ProcedimientoTipoCRUDSchema):
@@ -1156,7 +1187,7 @@ async def patch_procedimiento_tipo(request, id: int, payload: ProcedimientoTipoC
     #mapear relacion especialidad
     if "especialidad_id" in datos and datos["especialidad_id"] is not None:
         datos["especialidad"] = datos.pop("especialidad_id")
-    return await call_service("PATCH", f"{url_base}procedimientos-tipo/{id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}procedimientos-tipo/{id}/", json=datos, headers=headers))
 
 @api.delete("/citas/procedimientos-tipo/{id}")
 async def delete_procedimiento_tipo(request, id: int):
@@ -1164,20 +1195,21 @@ async def delete_procedimiento_tipo(request, id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}procedimientos-tipo/{id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}procedimientos-tipo/{id}/", headers=headers))
 
 @api.get("/citas/lista-espera")
-async def get_lista_espera_api(request):
+async def get_lista_espera_api(request, estado: str = None):
     token = get_token(request)
     url_base = os.getenv("CITAS_SERVICE_URL")
-    url = f"{url_base}lista-espera/"
+    query_str = f"?estado={estado}" if estado else ""
+    url = f"{url_base}lista-espera/{query_str}"
     headers = {"Authorization": token} if token else {}
     data = await call_service("GET", url, headers=headers)
     
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=data.get("status_code", 400))
         
-    lista = extract_results(data) if isinstance(data, list) or "error" not in data else []
+    lista = unwrap_or_error(request, data)
     
     catalogos_data = await citas_client.get_catalogos()
     especialidades = catalogos_data.get("especialidades", [])
@@ -1255,7 +1287,8 @@ async def list_contactos(request):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}contactos/", headers=headers)
+    res = await call_service("GET", f"{url_base}contactos/", headers=headers)
+    return unwrap_or_error(request, res)
 
 @api.post("/contactos")
 async def create_contacto(request, payload: ContactoSchema):
@@ -1263,14 +1296,14 @@ async def create_contacto(request, payload: ContactoSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("POST", f"{url_base}contactos/", json=datos, headers=headers)
+    return forward_response(request, await call_service("POST", f"{url_base}contactos/", json=datos, headers=headers))
 
 @api.get("/contactos/{contacto_id}")
 async def get_contacto(request, contacto_id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("GET", f"{url_base}contactos/{contacto_id}/", headers=headers)
+    return forward_response(request, await call_service("GET", f"{url_base}contactos/{contacto_id}/", headers=headers))
 
 @api.put("/contactos/{contacto_id}")
 async def update_contacto(request, contacto_id: int, payload: ContactoSchema):
@@ -1278,7 +1311,7 @@ async def update_contacto(request, contacto_id: int, payload: ContactoSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PUT", f"{url_base}contactos/{contacto_id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PUT", f"{url_base}contactos/{contacto_id}/", json=datos, headers=headers))
 
 @api.patch("/contactos/{contacto_id}")
 async def patch_contacto(request, contacto_id: int, payload: ContactoSchema):
@@ -1286,14 +1319,14 @@ async def patch_contacto(request, contacto_id: int, payload: ContactoSchema):
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     datos = payload.dict(exclude_unset=True)
-    return await call_service("PATCH", f"{url_base}contactos/{contacto_id}/", json=datos, headers=headers)
+    return forward_response(request, await call_service("PATCH", f"{url_base}contactos/{contacto_id}/", json=datos, headers=headers))
 
 @api.delete("/contactos/{contacto_id}")
 async def delete_contacto(request, contacto_id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}contactos/{contacto_id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}contactos/{contacto_id}/", headers=headers))
 
 
 #horarios
@@ -1314,6 +1347,7 @@ async def list_horarios(request, medico_id: int = None):
     headers = {"Authorization": token} if token else {}
     query_str = f"?personal_id={params['personal_id']}" if "personal_id" in params else ""
     res = await call_service("GET", f"{url_base}horarios/{query_str}", headers=headers)
+    res = unwrap_or_error(request, res)
     if isinstance(res, list):
         for h in res:
             h["medico_id"] = medico_id
@@ -1349,7 +1383,7 @@ async def delete_horario(request, horario_id: int):
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
-    return await call_service("DELETE", f"{url_base}horarios/{horario_id}/", headers=headers)
+    return forward_response(request, await call_service("DELETE", f"{url_base}horarios/{horario_id}/", headers=headers))
 
 
 
