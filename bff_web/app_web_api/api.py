@@ -250,7 +250,11 @@ async def obtener_usuario_desde_token(token):
         print(f"error obteniendo usuario desde token: {str(e)}")
     return None
 
-api = NinjaAPI(title="BFF Red Norte", version="1.0.0")
+api = NinjaAPI(
+    title="API BFF - Salud RedNorte",
+    description="Backend For Frontend. Orquesta y unifica las peticiones web hacia los microservicios de Autenticación, Citas y Fichas.",
+    version="1.0.0"
+)
 
 @api.get("/perfil-completo/{usuario_id}")
 async def get_perfil_completo(request, usuario_id: int): 
