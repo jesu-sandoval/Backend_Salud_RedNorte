@@ -235,12 +235,8 @@ def rechazar_cita_paciente(cita: Cita, token: str):
         oferta.save()
         
         lista_espera = oferta.lista_espera
-        if lista_espera.intentos_oferta >= 2:
-            lista_espera.estado = 'expirada'
-            lista_espera.activo = False
-        else:
-            lista_espera.estado = 'pendiente'
-            lista_espera.activo = True
+        lista_espera.estado = 'pendiente'
+        lista_espera.activo = True
         lista_espera.save()
         
     procesar_reasignacion_cupo(cita, token)

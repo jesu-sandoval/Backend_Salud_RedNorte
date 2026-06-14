@@ -45,9 +45,18 @@ async def get_patient_peso_riesgo(paciente_id: int, token: str) -> int:
                 else:
                     return 0
 
+                # Intentar usar enfermedades_detalle que contiene los objetos completos
+                enfermedades_detalle = ficha.get('enfermedades_detalle', [])
+                if enfermedades_detalle:
+                    peso_total = sum(enf.get('peso_riesgo', 0) for enf in enfermedades_detalle if isinstance(enf, dict))
+                    return peso_total
+                
+                # Fallback seguro por si vinieran diccionarios directamente en enfermedades
                 enfermedades = ficha.get('enfermedades', [])
-                #suma riesgo de enfermedades
-                peso_total = sum(enf.get('peso_riesgo', 0) for enf in enfermedades)
+                peso_total = 0
+                for enf in enfermedades:
+                    if isinstance(enf, dict):
+                        peso_total += enf.get('peso_riesgo', 0)
                 return peso_total
             return 0
         except Exception as e:

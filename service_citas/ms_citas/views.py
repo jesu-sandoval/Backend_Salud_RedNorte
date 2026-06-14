@@ -46,6 +46,13 @@ class PersonalEspecialidadViewSet(viewsets.ModelViewSet):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
+    def get_queryset(self):
+        queryset = self.queryset
+        personal = self.request.query_params.get('personal')
+        if personal:
+            queryset = queryset.filter(personal_id=personal)
+        return queryset
+
 class ProcedimientoTipoViewSet(viewsets.ModelViewSet):
     queryset = ProcedimientoTipo.objects.all()
     serializer_class = ProcedimientoTipoSerializer

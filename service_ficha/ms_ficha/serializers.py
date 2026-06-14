@@ -29,10 +29,11 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
         slug_field='codigo', 
         required=False
     )
+    enfermedades_detalle = EnfermedadCie10Serializer(many=True, source='enfermedades', read_only=True)
 
     class Meta:
         model = FichaMedica 
-        fields = ['id', 'usuario_id','paciente_detalle', 'grupo_sanguineo', 'peso', 'altura', 'antecedentes_familiares', 'antecedentes_personales', 'alergias', 'alergias_ids', 'enfermedades' ,'imc']
+        fields = ['id', 'usuario_id','paciente_detalle', 'grupo_sanguineo', 'peso', 'altura', 'antecedentes_familiares', 'antecedentes_personales', 'alergias', 'alergias_ids', 'enfermedades', 'enfermedades_detalle', 'imc']
 
     def to_internal_value(self, data):
         #crea enfermedad si no existe

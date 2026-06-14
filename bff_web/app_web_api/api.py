@@ -699,16 +699,6 @@ async def unirse_lista_espera(request, payload: ListaEsperaSchema):
     token = get_token(request)
     payload_dict = payload.dict()
     
-    # Traducir medico_preferido (que viene como usuario_id desde el frontend) a personal_id
-    if payload_dict.get('medico_preferido'):
-        usuario_id = payload_dict['medico_preferido']
-        url_base = os.getenv("CITAS_SERVICE_URL")
-        headers = {"Authorization": token} if token else {}
-        personal_res = await call_service("GET", f"{url_base}personal-clinico/?usuario_id={usuario_id}", headers=headers)
-        personal_list = extract_results(personal_res)
-        if isinstance(personal_list, list) and len(personal_list) > 0:
-            payload_dict['medico_preferido'] = personal_list[0].get("id")
-
     data = await citas_client.unirse_lista_espera(payload_dict, token)
     if isinstance(data, dict) and ("error" in data or "detail" in data):
         return api.create_response(request, data, status=400)
