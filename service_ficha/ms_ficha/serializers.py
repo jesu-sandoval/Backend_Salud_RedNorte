@@ -10,12 +10,12 @@ class AlergiaSerializer(serializers.ModelSerializer):
 class MedicamentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Medicamento
-        fields = ['id', 'nombre', 'principio_activo', 'presentacion']
+        fields = ['id', 'codigo', 'nombre', 'principio_activo', 'presentacion']
 
 class EnfermedadCie10Serializer(serializers.ModelSerializer):
     class Meta:
         model = EnfermedadCie10
-        fields = ['id', 'codigo', 'descripcion', 'nivel_riesgo']
+        fields = ['id', 'codigo', 'descripcion', 'nivel_riesgo', 'peso_riesgo']
 
 class FichaMedicaSerializer(serializers.ModelSerializer): 
     paciente_detalle = serializers.SerializerMethodField()
@@ -29,10 +29,11 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
         slug_field='codigo', 
         required=False
     )
+    enfermedades_detalle = EnfermedadCie10Serializer(many=True, source='enfermedades', read_only=True)
 
     class Meta:
         model = FichaMedica 
-        fields = ['id', 'usuario_id','paciente_detalle', 'grupo_sanguineo', 'peso', 'altura', 'antecedentes_familiares', 'antecedentes_personales', 'alergias', 'alergias_ids', 'enfermedades' ,'imc']
+        fields = ['id', 'usuario_id','paciente_detalle', 'grupo_sanguineo', 'peso', 'altura', 'antecedentes_familiares', 'antecedentes_personales', 'alergias', 'alergias_ids', 'enfermedades', 'enfermedades_detalle', 'imc']
 
     def to_internal_value(self, data):
         #crea enfermedad si no existe
@@ -45,7 +46,11 @@ class FichaMedicaSerializer(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
     def get_paciente_detalle(self, obj):
-        url = f"http://service-auth:8001/api/auth/usuario/{obj.usuario_id}/"
+        import os
+        auth_service_url = os.getenv("AUTH_SERVICE_URL")
+        if not auth_service_url:
+            return {"error": "Auth URL no configurada"}
+        url = f"{auth_service_url}usuario/{obj.usuario_id}/"
         try:
             response = requests.get(url, timeout=2)  
             if response.status_code == 200:

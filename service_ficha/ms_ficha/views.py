@@ -1,25 +1,21 @@
-from django.shortcuts import render
-
-# Create your views here.
-
 from rest_framework import viewsets, permissions
+from rest_framework.response import Response
 from .models import Alergia, FichaMedica, LogAccesoFicha, Medicamento, EnfermedadCie10
 from .serializers import (
     AlergiaSerializer, FichaMedicaSerializer, LogAccesoFichaSerializer,
     MedicamentoSerializer, EnfermedadCie10Serializer
 )
-from rest_framework.response import Response
 from .permissions import EsPersonalAutorizado
 
 
-class MedicamentoViewSet(viewsets.ReadOnlyModelViewSet):
+class MedicamentoViewSet(viewsets.ModelViewSet):
     #lista medicamentos
     queryset = Medicamento.objects.all()
     serializer_class = MedicamentoSerializer
     permission_classes = [permissions.AllowAny]
 
 
-class EnfermedadCie10ViewSet(viewsets.ReadOnlyModelViewSet):
+class EnfermedadCie10ViewSet(viewsets.ModelViewSet):
     queryset = EnfermedadCie10.objects.all()
     serializer_class = EnfermedadCie10Serializer
     permission_classes = [permissions.AllowAny]

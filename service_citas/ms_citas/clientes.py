@@ -45,11 +45,42 @@ async def get_patient_peso_riesgo(paciente_id: int, token: str) -> int:
                 else:
                     return 0
 
+                # Intentar usar enfermedades_detalle que contiene los objetos completos
+                enfermedades_detalle = ficha.get('enfermedades_detalle', [])
+                if enfermedades_detalle:
+                    peso_total = sum(enf.get('peso_riesgo', 0) for enf in enfermedades_detalle if isinstance(enf, dict))
+                    return peso_total
+                
+                # Fallback seguro por si vinieran diccionarios directamente en enfermedades
                 enfermedades = ficha.get('enfermedades', [])
-                #suma riesgo de enfermedades
-                peso_total = sum(enf.get('peso_riesgo', 0) for enf in enfermedades)
+                peso_total = 0
+                for enf in enfermedades:
+                    if isinstance(enf, dict):
+                        peso_total += enf.get('peso_riesgo', 0)
                 return peso_total
             return 0
         except Exception as e:
             print(f"Error fetching peso_riesgo from ficha: {e}")
             return 0
+
+async def get_patient_contact_info(paciente_id: int, token: str) -> dict:
+    #obtiene datos de contacto del paciente
+    async with httpx.AsyncClient() as client:
+        try:
+            headers = {"Authorization": token} if token else {} 
+            response = await client.get(f"{AUTH_SERVICE_URL}{paciente_id}/", headers=headers, timeout=2.0)
+            if response.status_code == 200:
+                data = response.json()
+                return {
+                    "first_name": data.get("first_name", ""),
+                    "last_name": data.get("last_name", ""),
+                    "email": data.get("email", ""),
+                    "rut": data.get("rut", ""),
+                    "dv": data.get("dv", ""),
+                    "telefono": data.get("telefono", "")
+                }
+            return {}
+        except Exception as e:
+            print(f"Error fetching contact info from auth: {e}")
+            return {}
+

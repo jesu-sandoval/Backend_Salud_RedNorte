@@ -5,14 +5,17 @@ from django.db import transaction
 
 from .models import (
     Sucursal, Especialidad, PersonalClinico, PersonalEspecialidad,
-    ProcedimientoTipo, Horario, BloqueAtencion, Cita, ListaEspera, OfertaListaEspera, Pago
+    ProcedimientoTipo, Horario, BloqueAtencion, Cita, ListaEspera, OfertaListaEspera, Pago, Contacto
 )
 from .serializers import (
     SucursalSerializer, EspecialidadSerializer, PersonalClinicoSerializer,
     PersonalEspecialidadSerializer, ProcedimientoTipoSerializer, HorarioSerializer,
-    BloqueAtencionSerializer, CitaSerializer, ListaEsperaSerializer, OfertaListaEsperaSerializer, PagoSerializer
+    BloqueAtencionSerializer, CitaSerializer, ListaEsperaSerializer, OfertaListaEsperaSerializer, PagoSerializer, ContactoSerializer
 )
-from .services import procesar_reasignacion_cupo
+from .services import (
+    procesar_reasignacion_cupo, procesar_asignacion_por_bloque,
+    confirmar_cita_paciente, rechazar_cita_paciente
+)
 from .permissions import EsPersonalAutorizado
 
 class SucursalViewSet(viewsets.ModelViewSet):
@@ -30,11 +33,25 @@ class PersonalClinicoViewSet(viewsets.ModelViewSet):
     serializer_class = PersonalClinicoSerializer
     permission_classes = [permissions.AllowAny]
 
+    def get_queryset(self):
+        queryset = self.queryset
+        usuario_id = self.request.query_params.get('usuario_id')
+        if usuario_id:
+            queryset = queryset.filter(usuario_id=usuario_id)
+        return queryset
+
 class PersonalEspecialidadViewSet(viewsets.ModelViewSet):
     queryset = PersonalEspecialidad.objects.all()
     serializer_class = PersonalEspecialidadSerializer
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
+
+    def get_queryset(self):
+        queryset = self.queryset
+        personal = self.request.query_params.get('personal')
+        if personal:
+            queryset = queryset.filter(personal_id=personal)
+        return queryset
 
 class ProcedimientoTipoViewSet(viewsets.ModelViewSet):
     queryset = ProcedimientoTipo.objects.all()
@@ -46,10 +63,39 @@ class HorarioViewSet(viewsets.ModelViewSet):
     serializer_class = HorarioSerializer
     permission_classes = [permissions.AllowAny]
 
+    def get_queryset(self):
+        queryset = self.queryset
+        personal_id = self.request.query_params.get('personal_id')
+        if personal_id:
+            queryset = queryset.filter(personal_id=personal_id)
+        return queryset
+
 class BloqueAtencionViewSet(viewsets.ModelViewSet):
     queryset = BloqueAtencion.objects.select_related('personal', 'sucursal', 'especialidad').all()
     serializer_class = BloqueAtencionSerializer
     permission_classes = [permissions.AllowAny]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        bloque = serializer.save()
+        
+        token = request.headers.get('Authorization', '')
+        cita = procesar_asignacion_por_bloque(bloque, token)
+        
+        response_data = serializer.data
+        if cita:
+            response_data['cita_asignada'] = {
+                'id': cita.id,
+                'paciente_id': cita.paciente_id,
+                'nombre_contacto': cita.nombre_contacto,
+                'email_contacto': cita.email_contacto,
+                'fecha_cita': str(cita.fecha_cita),
+                'hora_cita': str(cita.hora_cita),
+            }
+        
+        headers = self.get_success_headers(response_data)
+        return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
 
 
 class CitaViewSet(viewsets.ModelViewSet):
@@ -97,6 +143,31 @@ class CitaViewSet(viewsets.ModelViewSet):
         except Exception as e:
             return Response({"detail": f"Error procesando la cancelación: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+    @action(detail=True, methods=['patch'], url_path='confirmar_paciente')
+    def confirmar_paciente(self, request, pk=None):
+        cita = self.get_object()
+        try:
+            cita_confirmada = confirmar_cita_paciente(cita)
+            serializer = self.get_serializer(cita_confirmada)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"detail": f"Error al confirmar cita: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['patch'], url_path='rechazar_paciente')
+    def rechazar_paciente(self, request, pk=None):
+        cita = self.get_object()
+        token = request.headers.get('Authorization', '')
+        try:
+            cita_rechazada = rechazar_cita_paciente(cita, token)
+            serializer = self.get_serializer(cita_rechazada)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"detail": f"Error al rechazar cita: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
     @action(detail=True, methods=['patch'], permission_classes=[permissions.AllowAny])
     def guardar_detalle(self, request, pk=None):
         #guarda datos de cita
@@ -141,8 +212,15 @@ class CitaViewSet(viewsets.ModelViewSet):
         if not personal_id:
             return Response({"error": "Falta personal_id"}, status=status.HTTP_400_BAD_REQUEST)
         
-        #busca bloques de medico
-        bloques = BloqueAtencion.objects.filter(personal_id=personal_id)
+        from django.utils import timezone
+        hoy = timezone.localdate()
+        ahora = timezone.localtime().time()
+
+        #busca bloques de medico en el presente o futuro
+        bloques = BloqueAtencion.objects.filter(
+            personal_id=personal_id,
+            fecha__gte=hoy
+        )
         
         #busca citas de medico
         citas_existentes = Cita.objects.filter(
@@ -159,6 +237,9 @@ class CitaViewSet(viewsets.ModelViewSet):
         #filtra bloques disponibles
         bloques_disponibles = []
         for b in bloques:
+            #si es hoy, no mostrar si la hora de inicio ya paso
+            if b.fecha == hoy and b.hora_inicio < ahora:
+                continue
             b_fecha_str = str(b.fecha)[:10]
             b_hora_str = str(b.hora_inicio)[:5]
             if (b_fecha_str, b_hora_str) not in ocupados:
@@ -188,3 +269,9 @@ class PagoViewSet(viewsets.ModelViewSet):
     serializer_class = PagoSerializer
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
+
+class ContactoViewSet(viewsets.ModelViewSet):
+    queryset = Contacto.objects.all()
+    serializer_class = ContactoSerializer
+    permission_classes = [permissions.AllowAny]
+

@@ -60,7 +60,7 @@ class BloqueAtencion(models.Model):
     def clean(self):
         from django.core.exceptions import ValidationError
         if self.personal_id and self.especialidad_id:
-            #valida especialidad del medico
+            #valida especialidad
             tiene_especialidad = self.personal.especialidades.filter(especialidad=self.especialidad).exists()
             if not tiene_especialidad:
                 raise ValidationError({"especialidad": "La especialidad seleccionada no está asociada a este médico."})
@@ -87,7 +87,7 @@ class Cita(models.Model):
     telefono_contacto = models.CharField(max_length=20, null=True, blank=True, help_text="Teléfono para notificaciones de esta cita")
     nombre_contacto = models.CharField(max_length=255, null=True, blank=True, help_text="Nombre del paciente para esta cita")
     rut_contacto = models.CharField(max_length=20, null=True, blank=True, help_text="RUT del paciente para esta cita")
-    estado = models.CharField(max_length=25, choices=ESTADOS, default='reservada')
+    estado = models.CharField(max_length=25, choices=ESTADOS, default='reservada', db_index=True)
     observaciones_medicas = models.TextField(null=True, blank=True, help_text="Descripción del procedimiento")
     receta_digital = models.JSONField(null=True, blank=True, help_text="Lista de medicamentos recetados e indicaciones")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -106,7 +106,7 @@ class Cita(models.Model):
 
     @property
     def es_editable(self):
-        #valida si cita es editable
+        #valida edicion
         if self.estado in ['completada', 'cancelada']:
             return False
         return True
@@ -119,6 +119,7 @@ class ListaEspera(models.Model):
     ]
     paciente_id = models.IntegerField(db_index=True)
     especialidad = models.ForeignKey(Especialidad, on_delete=models.CASCADE)
+    sucursal = models.ForeignKey(Sucursal, on_delete=models.SET_NULL, null=True, blank=True)
     procedimiento_tipo = models.ForeignKey(ProcedimientoTipo, on_delete=models.SET_NULL, null=True, blank=True)
     medico_preferido = models.ForeignKey(PersonalClinico, on_delete=models.SET_NULL, null=True, blank=True)
     hora_inicio_pref = models.TimeField()
@@ -153,3 +154,16 @@ class Pago(models.Model):
     metodo_pago = models.CharField(max_length=50)
     fecha_pago = models.DateTimeField(null=True, blank=True)
     estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente')
+
+class Contacto(models.Model):
+    nombre = models.CharField(max_length=100)
+    email = models.EmailField()
+    telefono = models.CharField(max_length=20, null=True, blank=True)
+    asunto = models.CharField(max_length=255, null=True, blank=True)
+    mensaje = models.TextField()
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(max_length=20, default='pendiente')
+    respuesta = models.TextField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Contacto {self.id} - {self.nombre} - {self.estado}"

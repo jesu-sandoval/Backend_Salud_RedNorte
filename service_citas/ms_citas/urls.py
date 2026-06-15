@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     SucursalViewSet, EspecialidadViewSet, PersonalClinicoViewSet,
     PersonalEspecialidadViewSet, ProcedimientoTipoViewSet, HorarioViewSet,
-    CitaViewSet, ListaEsperaViewSet, OfertaListaEsperaViewSet, PagoViewSet
+    CitaViewSet, ListaEsperaViewSet, OfertaListaEsperaViewSet, PagoViewSet, ContactoViewSet, BloqueAtencionViewSet
 )
 
 router = DefaultRouter()
@@ -17,6 +17,8 @@ router.register(r'citas', CitaViewSet)
 router.register(r'lista-espera', ListaEsperaViewSet)
 router.register(r'ofertas-espera', OfertaListaEsperaViewSet)
 router.register(r'pagos', PagoViewSet)
+router.register(r'contactos', ContactoViewSet)
+router.register(r'bloques-atencion', BloqueAtencionViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),
