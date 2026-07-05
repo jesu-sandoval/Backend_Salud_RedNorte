@@ -34,7 +34,13 @@ class UsuarioSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def create(self, validated_data):
-        #crea usuario con hash
+        #crea usuario
+        if 'rol' not in validated_data or validated_data['rol'] is None:
+            try:
+                paciente_rol = Rol.objects.get(nombre__iexact='Paciente')
+                validated_data['rol'] = paciente_rol
+            except Rol.DoesNotExist:
+                pass
         return Usuario.objects.create_user(**validated_data)
 
     def update(self, instance, validated_data):
