@@ -2,8 +2,16 @@ import os
 import asyncio
 import time
 import httpx
-from ninja import NinjaAPI, Schema
+import logging
+import uuid
+from ninja import NinjaAPI, Schema, File
+from django.core.files.uploadedfile import UploadedFile
 from ninja.responses import Response
+
+
+#inicializar logger
+logger = logging.getLogger(__name__)
+
 from .services.profile_orchestrator import obtener_perfil_medico_completo
 from .services.citas_orchestrator import procesar_atencion_clinica
 from .services import resend_service
@@ -476,11 +484,21 @@ def format_rut_chileno(rut_val, dv_val=None):
     return formatted_rut
 
 @api.get("/catalogos")
-async def catalogos(request): 
+async def catalogos(request, limit: int = None, offset: int = 0): 
+    #obtener catalogos generales
     data = await citas_client.get_catalogos()
     medicos = data.get("medicos", [])
-    usuario_ids = [med.get("usuario_id") for med in medicos if med.get("usuario_id")]
+    especialidades = data.get("especialidades", [])
+    sucursales = data.get("sucursales", [])
 
+    #paginar medicos si se especifica limit
+    total_medicos = len(medicos)
+    if limit is not None:
+        medicos_pagina = medicos[offset:offset+limit]
+    else:
+        medicos_pagina = medicos
+
+    usuario_ids = [med.get("usuario_id") for med in medicos_pagina if med.get("usuario_id")]
     
     users_map = {}
     if usuario_ids: 
@@ -490,45 +508,84 @@ async def catalogos(request):
         
         users_map = {uid: u_data for uid, u_data in zip(usuario_ids, users_data_list) if isinstance(u_data, dict) and "error" not in u_data}
         
-    #asigna nombres a medicos 
-    for med in medicos:
+    #asigna nombres y fotos a medicos de la pagina actual
+    medicos_recortados = []
+    for med in medicos_pagina:
         u_id = med.get("usuario_id")
-        #usa datos de auth 
+        foto = "https://cdn-icons-png.flaticon.com/512/3774/3774299.png"
+        firma = ""
+        nombre_completo = ""
+
         if u_id and u_id in users_map:
             u_data = users_map[u_id]
-            med["first_name"] = u_data.get('first_name', '')
-            med["last_name"] = u_data.get('last_name', '')
-            med["rut"] = u_data.get('rut', '')
-            med["dv"] = u_data.get('dv', '')
+            first_name = u_data.get('first_name', '')
+            last_name = u_data.get('last_name', '')
+            rut = u_data.get('rut', '')
+            dv = u_data.get('dv', '')
             
-            # Formatear RUT y DV para evitar nulos y agregar consistencia
-            if med["rut"] and not med["dv"]:
-                formatted_temp = format_rut_chileno(med["rut"], None)
+            if rut and not dv:
+                formatted_temp = format_rut_chileno(rut, None)
                 if "-" in formatted_temp:
-                    med["dv"] = formatted_temp.split("-")[1]
+                    dv = formatted_temp.split("-")[1]
             
-            nombre_auth = f"{med['first_name']} {med['last_name']}".strip()
-            rut_formateado = format_rut_chileno(med["rut"], med["dv"])
+            nombre_auth = f"{first_name} {last_name}".strip()
+            rut_formateado = format_rut_chileno(rut, dv)
             if rut_formateado:
-                med["nombre_completo"] = f"Dr. {nombre_auth} ({rut_formateado})"
+                nombre_completo = f"Dr. {nombre_auth} ({rut_formateado})"
             else:
-                med["nombre_completo"] = f"Dr. {nombre_auth}" if nombre_auth else u_data.get('username')
+                nombre_completo = f"Dr. {nombre_auth}" if nombre_auth else u_data.get('username')
                 
-            med["foto"] = u_data.get("foto") or "https://cdn-icons-png.flaticon.com/512/3774/3774299.png"
-            med["firma"] = u_data.get("firma", "")
+            foto = u_data.get("foto") or foto
+            firma = u_data.get("firma", "")
         else:
-            #usa nombre de citas 
             nombre_bd = med.get("nombre") or med.get("nombre_completo") or med.get("first_name")
             if nombre_bd:
-                med["nombre_completo"] = f"Dr(a). {nombre_bd}"
+                nombre_completo = f"Dr(a). {nombre_bd}"
             else:
-                med["nombre_completo"] = f"Especialista #{med.get('id', '')}"
-            med["foto"] = med.get("foto") or "https://cdn-icons-png.flaticon.com/512/3774/3774299.png"
-            #valida nombre para el front
-            med["first_name"] = med["nombre_completo"]
-            med["last_name"] = ""
-            
-    return data
+                nombre_completo = f"Especialista #{med.get('id', '')}"
+            foto = med.get("foto") or foto
+
+        #recortar campos del medico
+        medicos_recortados.append({
+            "id": med.get("id"),
+            "usuario_id": u_id,
+            "nombre_completo": nombre_completo,
+            "foto": foto,
+            "registro_profesional": med.get("registro_profesional") or med.get("registro"),
+            "especialidades": [
+                {"id": esp.get("id"), "nombre": esp.get("nombre")}
+                for esp in med.get("especialidades", [])
+            ] if isinstance(med.get("especialidades"), list) else [],
+            "sucursal": med.get("sucursal"),
+            "firma": signature if (signature := med.get("firma") or firma) else ""
+        })
+
+    #recortar especialidades
+    especialidades_recortadas = [
+        {
+            "id": esp.get("id"),
+            "nombre": esp.get("nombre"),
+            "descripcion": esp.get("descripcion")
+        } for esp in especialidades
+    ]
+
+    #recortar sucursales
+    sucursales_recortadas = [
+        {
+            "id": suc.get("id"),
+            "nombre": suc.get("nombre"),
+            "direccion": suc.get("direccion")
+        } for suc in sucursales
+    ]
+
+    return {
+        "medicos": medicos_recortados,
+        "especialidades": especialidades_recortadas,
+        "sucursales": sucursales_recortadas,
+        "total_medicos": total_medicos,
+        "limit": limit,
+        "offset": offset
+    }
 
 @api.post("/auth/solicitar-recuperacion")
 async def solicitar_recuperacion_api(request, payload: SolicitarRecuperacionSchema):
@@ -1431,6 +1488,12 @@ class RespuestaContactoSchema(Schema):
     datos: dict
 
 
+class Base64UploadSchema(Schema): 
+    base64_data: str
+    bucket: str = "firmas-privadas"
+
+
+
 #contactos
 @api.get("/contactos")
 async def list_contactos(request):
@@ -1644,3 +1707,85 @@ async def enviar_respuesta_contacto_api(request, payload: RespuestaContactoSchem
         return resultado
     except Exception as e:
         return api.create_response(request, {"error": str(e)}, status=500)
+
+
+@api.post("/storage/upload")
+async def upload_file_api(request, file: UploadedFile = File(...), bucket: str = "archivos-publicos"):
+    #endpoint para subir archivo
+    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL")
+    supabase_key = os.getenv("SUPABASE_ANON_KEY") or os.getenv("VITE_SUPABASE_ANON_KEY")
+
+    if not supabase_url or not supabase_key:
+        #simular subida
+        logger.warning("supabase no configurado en backend. devolviendo placeholder.")
+        return {"url": "https://cdn-icons-png.flaticon.com/512/3774/3774299.png"}
+
+    try:
+        #generar nombre unico de archivo
+        ext = file.name.split(".")[-1] if "." in file.name else "bin"
+        filename = f"{uuid.uuid4()}.{ext}"
+
+        #subir archivo
+        url = f"{supabase_url.rstrip('/')}/storage/v1/object/{bucket}/{filename}"
+        headers = {
+            "Authorization": f"Bearer {supabase_key}",
+            "Content-Type": file.content_type or "application/octet-stream"
+        }
+
+        #utilizar httpx asincrono
+        async with httpx.AsyncClient() as client:
+            response = await client.post(url, content=await file.read(), headers=headers)
+        
+        if response.status_code != 200:
+            raise Exception(f"error de supabase: {response.text}")
+
+        #obtener url publica
+        public_url = f"{supabase_url.rstrip('/')}/storage/v1/object/public/{bucket}/{filename}"
+        return {"url": public_url}
+    except Exception as e:
+        logger.error(f"error al subir archivo: {str(e)}")
+        return api.create_response(request, {"error": str(e)}, status=500)
+
+
+
+@api.post("/storage/upload-base64")
+async def upload_base64_api(request, payload: Base64UploadSchema):
+    #endpoint para subir base64
+    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL")
+    supabase_key = os.getenv("SUPABASE_ANON_KEY") or os.getenv("VITE_SUPABASE_ANON_KEY")
+
+    if not supabase_url or not supabase_key:
+        #simular subida
+        logger.warning("supabase no configurado en backend. devolviendo placeholder.")
+        return {"url": "https://cdn-icons-png.flaticon.com/512/1047/1047711.png"}
+
+    try: 
+        base64_str = payload.base64_data
+        if "," in base64_str:
+            base64_str = base64_str.split(",")[1]
+
+        import base64
+        file_data = base64.b64decode(base64_str)
+        filename = f"firma_{uuid.uuid4()}.png"
+
+        #subir archivo
+        url = f"{supabase_url.rstrip('/')}/storage/v1/object/{payload.bucket}/{filename}"
+        headers = {
+            "Authorization": f"Bearer {supabase_key}",
+            "Content-Type": "image/png"
+        }
+
+        #utilizar httpx asincrono
+        async with httpx.AsyncClient() as client:
+            response = await client.post(url, content=file_data, headers=headers)
+        
+        if response.status_code != 200:
+            raise Exception(f"error de supabase: {response.text}")
+
+        #obtener url publica
+        public_url = f"{supabase_url.rstrip('/')}/storage/v1/object/public/{payload.bucket}/{filename}"
+        return {"url": public_url}
+    except Exception as e:
+        logger.error(f"error al subir base64: {str(e)}")
+        return api.create_response(request, {"error": str(e)}, status=500)
+
