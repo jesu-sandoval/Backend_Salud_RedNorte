@@ -44,7 +44,7 @@ async def get_patient_peso_riesgo(paciente_id: int, token: str) -> int:
                     ficha = data
                 else:
                     return 0
-
+                    
                 # Intentar usar enfermedades_detalle que contiene los objetos completos
                 enfermedades_detalle = ficha.get('enfermedades_detalle', [])
                 if enfermedades_detalle:

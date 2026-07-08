@@ -11,7 +11,7 @@ class Sucursal(models.Model):
 
 class Especialidad(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
-    descripcion = models.TextField(blank=True, null=True, help_text="Descripción detallada de la especialidad")
+    descripcion = models.TextField(blank=True, null=True, help_text="Descripcion detallada de la especialidad")
     img = models.URLField(blank=True, null=True, help_text="URL de la imagen representativa")
 
     def __str__(self):
@@ -63,7 +63,7 @@ class BloqueAtencion(models.Model):
             #valida especialidad
             tiene_especialidad = self.personal.especialidades.filter(especialidad=self.especialidad).exists()
             if not tiene_especialidad:
-                raise ValidationError({"especialidad": "La especialidad seleccionada no está asociada a este médico."})
+                raise ValidationError({"especialidad": "La especialidad seleccionada no esta asociada a este medico."})
 
     def __str__(self):
         return f"{self.personal} - {self.especialidad.nombre} - {self.fecha} ({self.hora_inicio} a {self.hora_fin})"
@@ -144,6 +144,8 @@ class OfertaListaEspera(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente')
 
 
+
+
 class Pago(models.Model):
     ESTADOS = [('pendiente', 'Pendiente'),
         ('completado', 'Completado'),
@@ -166,4 +168,4 @@ class Contacto(models.Model):
     respuesta = models.TextField(null=True, blank=True)
 
     def __str__(self):
-        return f"Contacto {self.id} - {self.nombre} - {self.estado}"
+        return f"Contacto {self.id} - {self.nombre} - {self.estado}"

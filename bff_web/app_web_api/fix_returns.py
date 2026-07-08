@@ -2,7 +2,7 @@ import sys
 
 with open('api.py', 'r', encoding='utf-8') as f:
     lines = f.readlines()
-
+#manejo de errores 
 helpers = """
 def forward_response(request, data):
     if isinstance(data, dict) and "error" in data:
@@ -15,6 +15,9 @@ def forward_response(request, data):
             status_code = 400
         return api.create_response(request, data, status=status_code)
     return data
+
+
+
 
 def unwrap_or_error(request, data):
     if isinstance(data, dict) and "error" in data:

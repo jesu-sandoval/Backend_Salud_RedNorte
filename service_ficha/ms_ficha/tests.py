@@ -53,6 +53,8 @@ class FichaAPITests(APITestCase):
         # Verificar log de creación
         self.assertTrue(LogAccesoFicha.objects.filter(usuario_id=self.user.id, accion='CREAR').exists())
 
+
+
     def test_filter_ficha_by_user(self):
         # Prueba el filtrado de fichas por usuario_id (considerando paginación)
         response = self.client.get('/api/ficha/ficha/?usuario_id=1')

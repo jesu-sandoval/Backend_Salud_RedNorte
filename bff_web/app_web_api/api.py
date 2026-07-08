@@ -1,6 +1,5 @@
 import os
 import asyncio
-import time
 import httpx
 import logging
 import uuid
@@ -8,8 +7,10 @@ from ninja import NinjaAPI, Schema, File
 from django.core.files.uploadedfile import UploadedFile
 from ninja.responses import Response
 
+#importar cliente de cache
+from .cliente.redis_client import cache
 
-#inicializar logger
+
 logger = logging.getLogger(__name__)
 
 from .services.profile_orchestrator import obtener_perfil_medico_completo
@@ -18,7 +19,23 @@ from .services import resend_service
 from .cliente import citas_client, auth_client, ficha_client
 from .cliente.utils import extract_results, get_token, call_service
 
+def check_and_clear_cache(request, data):
+    if isinstance(data, dict) and "error" in data:
+        return
+
+    if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
+        path = request.path
+        if any(x in path for x in ["sucursales", "especialidades", "personal-clinico", "personal-especialidades", "procedimientos-tipo", "medicamentos", "enfermedades", "alergia"]):
+            cache.clear_pattern("catalogos:*")
+            cache.delete("citas:sucursales")
+            cache.delete("citas:especialidades")
+            cache.delete("citas:procedimientos-tipo")
+            cache.delete("ficha:medicamentos")
+            cache.delete("ficha:enfermedades")
+            cache.delete("ficha:alergias")
+
 def forward_response(request, data):
+    check_and_clear_cache(request, data)
     if isinstance(data, dict) and "error" in data:
         status_code = data.get("status_code", 400)
         try:
@@ -30,7 +47,10 @@ def forward_response(request, data):
         return api.create_response(request, data, status=status_code)
     return data
 
+
+
 def unwrap_or_error(request, data):
+    check_and_clear_cache(request, data)
     if isinstance(data, dict) and "error" in data:
         status_code = data.get("status_code", 400)
         try:
@@ -50,7 +70,6 @@ class EnfermedadSchema(Schema):
     descripcion: str
     nivel_riesgo: str
     peso_riesgo: int
-
 class AlergiaSchema(Schema):
     nombre: str
     tipo: str = None
@@ -61,6 +80,7 @@ class MedicamentoSchema(Schema):
     nombre: str
     principio_activo: str = None
     presentacion: str = None
+
 
 class PerfilMedicoSchema(Schema):
     id_usuario: int
@@ -79,7 +99,6 @@ class RegistroSchema(Schema):
     telefono: str = ""
     fecha_nacimiento: str = ""
     sexo: str = ""
-
 class UsuarioCRUDSchema(Schema):
     username: str = ""
     password: str = None
@@ -101,14 +120,12 @@ class UsuarioCRUDSchema(Schema):
 class CargoCRUDSchema(Schema):
     id: int = None
     nombre: str = None
-
 class SucursalCRUDSchema(Schema):
     id: int = None
     nombre: str = None
     direccion: str = None
     lng: float = None
     lat: float = None
-
 class EspecialidadCRUDSchema(Schema):
     id: int = None
     nombre: str = None
@@ -129,7 +146,6 @@ class PersonalEspecialidadCRUDSchema(Schema):
     personal_id: int = None
     especialidad: int = None
     especialidad_id: int = None
-
 class ProcedimientoTipoCRUDSchema(Schema):
     id: int = None
     nombre: str = None
@@ -148,6 +164,9 @@ class ContactoSchema(Schema):
     fecha_creacion: str = None
     estado: str = "pendiente"
     respuesta: str = None
+
+
+
 
 
 class HorarioSchema(Schema):
@@ -240,6 +259,8 @@ async def resolver_detalles_cita_para_correo(payload_dict, token):
             "especialidad_nombre": "General",
             "medico_nombre": "Medico Tratante"
         }
+
+
 
 async def obtener_usuario_desde_token(token):
     #obtiene usuario desde token
@@ -485,6 +506,12 @@ def format_rut_chileno(rut_val, dv_val=None):
 
 @api.get("/catalogos")
 async def catalogos(request, limit: int = None, offset: int = 0): 
+    #intentar leer de cache
+    cache_key = f"catalogos:limit:{limit}:offset:{offset}"
+    cached_data = cache.get(cache_key)
+    if cached_data:
+        return cached_data
+
     #obtener catalogos generales
     data = await citas_client.get_catalogos()
     medicos = data.get("medicos", [])
@@ -578,7 +605,7 @@ async def catalogos(request, limit: int = None, offset: int = 0):
         } for suc in sucursales
     ]
 
-    return {
+    response_data = {
         "medicos": medicos_recortados,
         "especialidades": especialidades_recortadas,
         "sucursales": sucursales_recortadas,
@@ -586,6 +613,10 @@ async def catalogos(request, limit: int = None, offset: int = 0):
         "limit": limit,
         "offset": offset
     }
+
+    #guardar en cache por 5 minutos
+    cache.set(cache_key, response_data, expire_seconds=300)
+    return response_data
 
 @api.post("/auth/solicitar-recuperacion")
 async def solicitar_recuperacion_api(request, payload: SolicitarRecuperacionSchema):
@@ -890,27 +921,54 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
 
 @api.get("/ficha/medicamentos")
 async def listar_medicamentos(request):
+    #intentar leer de cache
+    cache_key = "ficha:medicamentos"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista medicamentos
     url_base = os.getenv("FICHA_SERVICE_URL")
     url = f"{url_base}medicamentos/"
     data = await call_service("GET", url)
-    return unwrap_or_error(request, data) if "error" not in data else []
+    res_final = unwrap_or_error(request, data) if "error" not in data else []
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.get("/ficha/enfermedades")
 async def listar_enfermedades(request):
+    #intentar leer de cache
+    cache_key = "ficha:enfermedades"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista enfermedades
     url_base = os.getenv("FICHA_SERVICE_URL")
     url = f"{url_base}enfermedades/"
     data = await call_service("GET", url)
-    return unwrap_or_error(request, data) if "error" not in data else []
+    res_final = unwrap_or_error(request, data) if "error" not in data else []
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.get("/ficha/alergias")
 async def listar_alergias(request):
+    #intentar leer de cache
+    cache_key = "ficha:alergias"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista alergias
     url_base = os.getenv("FICHA_SERVICE_URL")
     url = f"{url_base}alergia/"
     data = await call_service("GET", url)
-    return unwrap_or_error(request, data) if "error" not in data else []
+    res_final = unwrap_or_error(request, data) if "error" not in data else []
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/ficha/enfermedades")
 async def crear_enfermedad(request, payload: EnfermedadSchema):
@@ -1100,12 +1158,21 @@ async def delete_cargo(request, cargo_id: int):
 
 @api.get("/citas/sucursales")
 async def list_sucursales(request):
+    #intentar leer de cache
+    cache_key = "citas:sucursales"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista todas las sucursales
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     res = await call_service("GET", f"{url_base}sucursales/", headers=headers)
-    return unwrap_or_error(request, res)
+    res_final = unwrap_or_error(request, res)
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/citas/sucursales")
 async def create_sucursal(request, payload: SucursalCRUDSchema):
@@ -1155,12 +1222,21 @@ async def delete_sucursal(request, id: int):
 
 @api.get("/citas/especialidades")
 async def list_especialidades(request):
+    #intentar leer de cache
+    cache_key = "citas:especialidades"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista todas las especialidades
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     res = await call_service("GET", f"{url_base}especialidades/", headers=headers)
-    return unwrap_or_error(request, res)
+    res_final = unwrap_or_error(request, res)
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/citas/especialidades")
 async def create_especialidad(request, payload: EspecialidadCRUDSchema):
@@ -1345,12 +1421,21 @@ async def delete_personal_especialidad(request, id: int):
 
 @api.get("/citas/procedimientos-tipo")
 async def list_procedimientos_tipo(request):
+    #intentar leer de cache
+    cache_key = "citas:procedimientos-tipo"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista todos los procedimientos tipo
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     res = await call_service("GET", f"{url_base}procedimientos-tipo/", headers=headers)
-    return unwrap_or_error(request, res)
+    res_final = unwrap_or_error(request, res)
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/citas/procedimientos-tipo")
 async def create_procedimiento_tipo(request, payload: ProcedimientoTipoCRUDSchema):

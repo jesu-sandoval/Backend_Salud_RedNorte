@@ -40,6 +40,9 @@ def enviar_correo(destinatario, asunto, html, adjuntos=None):
         logger.error(f"error al enviar correo con resend: {str(e)}")
         raise e
 
+
+
+
 def enviar_resumen_atencion(datos_cita, medicamentos, tiene_receta, firma_base64=None, imagen_receta=None):
     #genera la plantilla y envia el correo con el resumen de la cita medica
     html = plantillas_correo.generar_html_atencion(datos_cita, medicamentos, tiene_receta, firma_base64, imagen_receta)
@@ -73,6 +76,10 @@ def enviar_confirmacion_reserva(datos):
         html=html
     )
 
+
+
+
+
 def enviar_cancelacion_cita(datos, cancelado_por_admin=False):
     #envia el correo de cancelacion de cita
     html = plantillas_correo.generar_html_cancelacion_cita(datos, cancelado_por_admin)
@@ -92,6 +99,9 @@ def enviar_asignacion_lista_espera(datos):
         asunto="Cita Asignada (Lista de Espera) - Salud Red Norte",
         html=html
     )
+
+
+
 
 def enviar_respuesta_contacto(datos):
     #envia el correo con la respuesta al mensaje de contacto
