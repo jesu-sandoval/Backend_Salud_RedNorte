@@ -22,6 +22,8 @@ class RedisCache:
             )
             #probar conexion
             self.client.ping()
+            #limpiar cache al iniciar para evitar estados corruptos
+            self.client.flushdb()
             self.enabled = True
             logger.info("conexion exitosa a redis")
         except Exception as e:
@@ -64,6 +66,16 @@ class RedisCache:
             return True
         except Exception as e:
             logger.error(f"error al limpiar patron de redis: {e}")
+        return False
+
+    def delete(self, key: str):
+        if not self.enabled or not self.client:
+            return False
+        try:
+            self.client.delete(key)
+            return True
+        except Exception as e:
+            logger.error(f"error al eliminar clave de redis: {e}")
         return False
 
 #instancia global

@@ -3,8 +3,7 @@ import asyncio
 import httpx
 import logging
 import uuid
-from ninja import NinjaAPI, Schema, File
-from django.core.files.uploadedfile import UploadedFile
+from ninja import NinjaAPI, Schema, File, UploadedFile
 from ninja.responses import Response
 
 #importar cliente de cache
@@ -20,19 +19,26 @@ from .cliente import citas_client, auth_client, ficha_client
 from .cliente.utils import extract_results, get_token, call_service
 
 def check_and_clear_cache(request, data):
-    if isinstance(data, dict) and "error" in data:
-        return
+    try:
+        if isinstance(data, dict) and "error" in data:
+            return
 
-    if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
-        path = request.path
-        if any(x in path for x in ["sucursales", "especialidades", "personal-clinico", "personal-especialidades", "procedimientos-tipo", "medicamentos", "enfermedades", "alergia"]):
-            cache.clear_pattern("catalogos:*")
-            cache.delete("citas:sucursales")
-            cache.delete("citas:especialidades")
-            cache.delete("citas:procedimientos-tipo")
-            cache.delete("ficha:medicamentos")
-            cache.delete("ficha:enfermedades")
-            cache.delete("ficha:alergias")
+        if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
+            path = request.path
+            if any(x in path for x in ["sucursales", "especialidades", "personal-clinico", "personal-especialidades", "procedimientos-tipo", "medicamentos", "enfermedades", "alergia", "usuarios", "usuario", "citas"]):
+                cache.clear_pattern("catalogos:*")
+                cache.delete("citas:sucursales")
+                cache.delete("citas:especialidades")
+                cache.delete("citas:procedimientos-tipo")
+                cache.delete("ficha:medicamentos")
+                cache.delete("ficha:enfermedades")
+                cache.delete("ficha:alergias")
+                cache.delete("citas:personal-clinico")
+                cache.delete("citas:personal-especialidades")
+                cache.delete("auth:usuarios")
+                cache.delete("citas:todas-citas")
+    except Exception as e:
+        logger.error(f"error al limpiar cache: {e}")
 
 def forward_response(request, data):
     check_and_clear_cache(request, data)
@@ -425,6 +431,11 @@ async def rechazar_cita_paciente_bff(request, cita_id: int):
 
 @api.get("/citas")
 async def get_todas_las_citas_api(request):
+    #intentar leer de cache
+    cache_key = "citas:todas-citas"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #obtiene listado global de citas y resuelve nombres de medicos
     token = get_token(request)
     citas_res = await citas_client.get_todas_las_citas(token)
@@ -470,6 +481,8 @@ async def get_todas_las_citas_api(request):
         c["procedimiento_nombre"] = procedimientos_map.get(c.get("procedimiento_tipo"), "Procedimiento Desconocido")
         citas_enriquecidas.append(c)
         
+    #guardar en cache por 5 minutos
+    cache.set(cache_key, citas_enriquecidas, expire_seconds=300)
     return citas_enriquecidas
 
 def format_rut_chileno(rut_val, dv_val=None):
@@ -514,16 +527,31 @@ async def catalogos(request, limit: int = None, offset: int = 0):
 
     #obtener catalogos generales
     data = await citas_client.get_catalogos()
+    #verificar error
+    if not isinstance(data, dict) or "error" in data:
+        return forward_response(request, data)
+
     medicos = data.get("medicos", [])
     especialidades = data.get("especialidades", [])
     sucursales = data.get("sucursales", [])
 
+    #filtrar medicos duplicados por usuario_id
+    medicos_unicos = []
+    usuario_ids_vistos = set()
+    for med in medicos:
+        u_id = med.get("usuario_id")
+        if u_id:
+            if u_id in usuario_ids_vistos:
+                continue
+            usuario_ids_vistos.add(u_id)
+        medicos_unicos.append(med)
+
     #paginar medicos si se especifica limit
-    total_medicos = len(medicos)
+    total_medicos = len(medicos_unicos)
     if limit is not None:
-        medicos_pagina = medicos[offset:offset+limit]
+        medicos_pagina = medicos_unicos[offset:offset+limit]
     else:
-        medicos_pagina = medicos
+        medicos_pagina = medicos_unicos
 
     usuario_ids = [med.get("usuario_id") for med in medicos_pagina if med.get("usuario_id")]
     
@@ -601,21 +629,37 @@ async def catalogos(request, limit: int = None, offset: int = 0):
         {
             "id": suc.get("id"),
             "nombre": suc.get("nombre"),
-            "direccion": suc.get("direccion")
+            "direccion": suc.get("direccion"),
+            "lat": suc.get("lat"),
+            "lng": suc.get("lng")
         } for suc in sucursales
+    ]
+
+    #recortar procedimientos
+    procedimientos = data.get("procedimientos", [])
+    procedimientos_recortados = [
+        {
+            "id": p.get("id"),
+            "nombre": p.get("nombre"),
+            "especialidad": p.get("especialidad"),
+            "precio_base": p.get("precio_base"),
+            "nivel_urgencia": p.get("nivel_urgencia")
+        } for p in procedimientos
     ]
 
     response_data = {
         "medicos": medicos_recortados,
         "especialidades": especialidades_recortadas,
         "sucursales": sucursales_recortadas,
+        "procedimientos": procedimientos_recortados,
         "total_medicos": total_medicos,
         "limit": limit,
         "offset": offset
     }
 
-    #guardar en cache por 5 minutos
-    cache.set(cache_key, response_data, expire_seconds=300)
+    #guardar en cache por 5 minutos si no esta vacio
+    if len(especialidades_recortadas) > 0 or len(sucursales_recortadas) > 0:
+        cache.set(cache_key, response_data, expire_seconds=300)
     return response_data
 
 @api.post("/auth/solicitar-recuperacion")
@@ -919,6 +963,38 @@ async def atender_cita(request, cita_id: int, payload: AtenderCitaSchema):
     return await procesar_atencion_clinica(cita_id, payload.dict(), token)
 
 
+class FichaMedicaSchema(Schema):
+    usuario_id: int
+    grupo_sanguineo: str
+    peso: float = None
+    altura: float = None
+    antecedentes_familiares: str = ""
+    antecedentes_personales: str = ""
+    alergias: list[int] = []
+    alergias_ids: list[int] = []
+    enfermedades: list[str] = []
+
+@api.post("/ficha/ficha")
+async def create_ficha_medica_endpoint(request, payload: FichaMedicaSchema):
+    #crear ficha medica
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    url = f"{os.getenv('FICHA_SERVICE_URL')}ficha/"
+    datos = payload.dict(exclude_unset=True)
+    res = await call_service("POST", url, json=datos, headers=headers)
+    return forward_response(request, res)
+
+@api.put("/ficha/{int:ficha_id}")
+async def update_ficha_medica_endpoint(request, ficha_id: int, payload: FichaMedicaSchema):
+    #actualizar ficha medica
+    token = get_token(request)
+    headers = {"Authorization": token} if token else {}
+    url = f"{os.getenv('FICHA_SERVICE_URL')}ficha/{ficha_id}/"
+    datos = payload.dict(exclude_unset=True)
+    res = await call_service("PUT", url, json=datos, headers=headers)
+    return forward_response(request, res)
+
+
 @api.get("/ficha/medicamentos")
 async def listar_medicamentos(request):
     #intentar leer de cache
@@ -1016,25 +1092,42 @@ async def eliminar_medicamento(request, id: int):
     return forward_response(request, await call_service("DELETE", f"{url_base}medicamentos/{id}/"))
 
 
-def transformar_usuario_response(user):
+def transformar_usuario_response(user, request=None):
     if isinstance(user, dict):
         if "rol" in user:
             user["rol_id"] = user.get("rol")
         if "cargo" in user:
             user["cargo_id"] = user.get("cargo")
+
+        firma = user.get("firma")
+        if firma and "firmas-privadas" in firma and "/storage/v1/object/" in firma:
+            #corregir firma antigua
+            filename = firma.split("/")[-1]
+            if request:
+                base_uri = request.build_absolute_uri('/')
+                user["firma"] = f"{base_uri.rstrip('/')}/api/v1/storage/render/firmas-privadas/{filename}"
+            else:
+                user["firma"] = f"/api/v1/storage/render/firmas-privadas/{filename}"
     return user
 
 @api.get("/auth/usuario")
 async def list_usuarios(request):
-#usuarios
+    #intentar leer de cache
+    cache_key = "auth:usuarios"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+    #usuarios
     token = get_token(request)
     data = await auth_client.get_usuarios(token)
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=data.get("status_code", 400))
-    data = unwrap_or_error(request, data)
-    if isinstance(data, list):
-        data = [transformar_usuario_response(u) for u in data]
-    return data
+    res_final = unwrap_or_error(request, data)
+    if isinstance(res_final, list):
+        res_final = [transformar_usuario_response(u, request) for u in res_final]
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/auth/usuario")
 async def create_usuario_crud(request, payload: UsuarioCRUDSchema):
@@ -1051,7 +1144,7 @@ async def create_usuario_crud(request, payload: UsuarioCRUDSchema):
     res = await auth_client.crear_usuario_admin(datos, token)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
-    return transformar_usuario_response(res)
+    return transformar_usuario_response(res, request)
 
 @api.get("/auth/usuario/{usuario_id}")
 async def get_usuario(request, usuario_id: int):
@@ -1059,7 +1152,7 @@ async def get_usuario(request, usuario_id: int):
     token = get_token(request)
     data = await auth_client.get_user_data(usuario_id, token)
     if data and "error" not in data:
-        return transformar_usuario_response(data)
+        return transformar_usuario_response(data, request)
     return api.create_response(request, {"error": "Usuario no encontrado o no autorizado"}, status=404)
 
 @api.put("/auth/usuario/{usuario_id}")
@@ -1077,7 +1170,8 @@ async def update_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSche
     res = await auth_client.actualizar_usuario(usuario_id, datos, token, partial=False)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
-    return transformar_usuario_response(res)
+    check_and_clear_cache(request, res)
+    return transformar_usuario_response(res, request)
 
 @api.patch("/auth/usuario/{usuario_id}")
 async def patch_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSchema):
@@ -1094,7 +1188,8 @@ async def patch_usuario_crud(request, usuario_id: int, payload: UsuarioCRUDSchem
     res = await auth_client.actualizar_usuario(usuario_id, datos, token, partial=True)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
-    return transformar_usuario_response(res)
+    check_and_clear_cache(request, res)
+    return transformar_usuario_response(res, request)
 
 @api.delete("/auth/usuario/{usuario_id}")
 async def delete_usuario_crud(request, usuario_id: int):
@@ -1103,6 +1198,7 @@ async def delete_usuario_crud(request, usuario_id: int):
     res = await auth_client.eliminar_usuario(usuario_id, token)
     if isinstance(res, dict) and "error" in res:
         return api.create_response(request, res, status=res.get("status_code", 400))
+    check_and_clear_cache(request, res)
     return res
 
 
@@ -1286,12 +1382,21 @@ async def delete_especialidad(request, id: int):
 
 @api.get("/citas/personal-clinico")
 async def list_personal_clinico(request):
+    #intentar leer de cache
+    cache_key = "citas:personal-clinico"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista todo el personal clinico
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     res = await call_service("GET", f"{url_base}personal-clinico/", headers=headers)
-    return unwrap_or_error(request, res)
+    res_final = unwrap_or_error(request, res)
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/citas/personal-clinico")
 async def create_personal_clinico(request, payload: PersonalClinicoCRUDSchema):
@@ -1351,12 +1456,21 @@ async def delete_personal_clinico(request, id: int):
 
 @api.get("/citas/personal-especialidades")
 async def list_personal_especialidades(request):
+    #intentar leer de cache
+    cache_key = "citas:personal-especialidades"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
     #lista todas las relaciones personal-especialidades
     url_base = os.getenv("CITAS_SERVICE_URL")
     token = get_token(request)
     headers = {"Authorization": token} if token else {}
     res = await call_service("GET", f"{url_base}personal-especialidades/", headers=headers)
-    return unwrap_or_error(request, res)
+    res_final = unwrap_or_error(request, res)
+    if isinstance(res_final, list) or (isinstance(res_final, dict) and "error" not in res_final):
+        #guardar en cache por 5 minutos
+        cache.set(cache_key, res_final, expire_seconds=300)
+    return res_final
 
 @api.post("/citas/personal-especialidades")
 async def create_personal_especialidad(request, payload: PersonalEspecialidadCRUDSchema):
@@ -1492,16 +1606,30 @@ async def delete_procedimiento_tipo(request, id: int):
 @api.get("/citas/lista-espera")
 async def get_lista_espera_api(request, estado: str = None):
     token = get_token(request)
+    user_data = await obtener_usuario_desde_token(token) if token else None
+
     url_base = os.getenv("CITAS_SERVICE_URL")
-    query_str = f"?estado={estado}" if estado else ""
+    query_params = []
+    if estado:
+        query_params.append(f"estado={estado}")
+
+    if user_data and int(user_data.get("rol_id") or 0) == 3:
+        query_params.append(f"paciente_id={user_data.get('id')}")
+
+    query_str = "?" + "&".join(query_params) if query_params else ""
     url = f"{url_base}lista-espera/{query_str}"
     headers = {"Authorization": token} if token else {}
     data = await call_service("GET", url, headers=headers)
-    
+
     if isinstance(data, dict) and "error" in data:
         return api.create_response(request, data, status=data.get("status_code", 400))
-        
+
     lista = unwrap_or_error(request, data)
+
+    #filtrar si es paciente
+    if user_data and int(user_data.get("rol_id") or 0) == 3:
+        paciente_id = int(user_data.get("id") or 0)
+        lista = [item for item in lista if int(item.get("paciente_id") or 0) == paciente_id]
     
     catalogos_data = await citas_client.get_catalogos()
     especialidades = catalogos_data.get("especialidades", [])
@@ -1794,6 +1922,30 @@ async def enviar_respuesta_contacto_api(request, payload: RespuestaContactoSchem
         return api.create_response(request, {"error": str(e)}, status=500)
 
 
+@api.get("/storage/render/{bucket}/{filename}")
+async def render_private_file(request, bucket: str, filename: str):
+    #proxy para servir archivos
+    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL")
+    supabase_key = os.getenv("SUPABASE_ANON_KEY") or os.getenv("VITE_SUPABASE_ANON_KEY")
+
+    if not supabase_url or not supabase_key:
+        return api.create_response(request, {"error": "Supabase no configurado"}, status=500)
+
+    url = f"{supabase_url.rstrip('/')}/storage/v1/object/{bucket}/{filename}"
+    headers = {
+        "Authorization": f"Bearer {supabase_key}"
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url, headers=headers)
+
+    if response.status_code != 200:
+        return api.create_response(request, {"error": "Archivo no encontrado"}, status=response.status_code)
+
+    from django.http import HttpResponse
+    return HttpResponse(response.content, content_type=response.headers.get("content-type", "image/png"))
+
+
 @api.post("/storage/upload")
 async def upload_file_api(request, file: UploadedFile = File(...), bucket: str = "archivos-publicos"):
     #endpoint para subir archivo
@@ -1819,13 +1971,17 @@ async def upload_file_api(request, file: UploadedFile = File(...), bucket: str =
 
         #utilizar httpx asincrono
         async with httpx.AsyncClient() as client:
-            response = await client.post(url, content=await file.read(), headers=headers)
+            response = await client.post(url, content=file.read(), headers=headers)
         
         if response.status_code != 200:
             raise Exception(f"error de supabase: {response.text}")
 
         #obtener url publica
-        public_url = f"{supabase_url.rstrip('/')}/storage/v1/object/public/{bucket}/{filename}"
+        if bucket == "firmas-privadas":
+            base_uri = request.build_absolute_uri('/')
+            public_url = f"{base_uri.rstrip('/')}/api/v1/storage/render/{bucket}/{filename}"
+        else:
+            public_url = f"{supabase_url.rstrip('/')}/storage/v1/object/public/{bucket}/{filename}"
         return {"url": public_url}
     except Exception as e:
         logger.error(f"error al subir archivo: {str(e)}")
@@ -1840,9 +1996,9 @@ async def upload_base64_api(request, payload: Base64UploadSchema):
     supabase_key = os.getenv("SUPABASE_ANON_KEY") or os.getenv("VITE_SUPABASE_ANON_KEY")
 
     if not supabase_url or not supabase_key:
-        #simular subida
-        logger.warning("supabase no configurado en backend. devolviendo placeholder.")
-        return {"url": "https://cdn-icons-png.flaticon.com/512/1047/1047711.png"}
+        #devolver base64 original
+        logger.warning("supabase no configurado en backend. devolviendo base64 original.")
+        return {"url": payload.base64_data}
 
     try: 
         base64_str = payload.base64_data
@@ -1868,7 +2024,11 @@ async def upload_base64_api(request, payload: Base64UploadSchema):
             raise Exception(f"error de supabase: {response.text}")
 
         #obtener url publica
-        public_url = f"{supabase_url.rstrip('/')}/storage/v1/object/public/{payload.bucket}/{filename}"
+        if payload.bucket == "firmas-privadas":
+            base_uri = request.build_absolute_uri('/')
+            public_url = f"{base_uri.rstrip('/')}/api/v1/storage/render/{payload.bucket}/{filename}"
+        else:
+            public_url = f"{supabase_url.rstrip('/')}/storage/v1/object/public/{payload.bucket}/{filename}"
         return {"url": public_url}
     except Exception as e:
         logger.error(f"error al subir base64: {str(e)}")
