@@ -1,0 +1,102 @@
+services:
+  # BFF (Backend For Frontend) - Público (Web Service)
+  - type: web
+    name: bff-web
+    env: docker
+    dockerContext: ./bff_web
+    dockerfilePath: ./bff_web/Dockerfile
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: AUTH_SERVICE_URL
+        value: "http://service-auth:8001/api/auth/"
+      - key: FICHA_SERVICE_URL
+        value: "http://service-ficha:8002/api/ficha/"
+      - key: CITAS_SERVICE_URL
+        value: "http://service-citas:8003/api/citas/"
+      - key: REDIS_HOST
+        value: "redis-service"
+      - key: REDIS_PORT
+        value: "6379"
+      # Variables que deberás llenar en el Dashboard de Render:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+
+  # Servicio de Autenticación - Privado
+  - type: pserv
+    name: service-auth
+    env: docker
+    dockerContext: ./service_auth
+    dockerfilePath: ./service_auth/Dockerfile
+    envVars:
+      - key: PORT
+        value: "8001"
+      - key: DB_ENGINE
+        value: "django.db.backends.postgresql"
+      - key: DB_HOST
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: DB_PORT
+        sync: false
+
+  # Servicio de Ficha - Privado
+  - type: pserv
+    name: service-ficha
+    env: docker
+    dockerContext: ./service_ficha
+    dockerfilePath: ./service_ficha/Dockerfile
+    envVars:
+      - key: PORT
+        value: "8002"
+      - key: DB_ENGINE
+        value: "django.db.backends.postgresql"
+      - key: DB_HOST
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: DB_PORT
+        sync: false
+
+  # Servicio de Citas - Privado
+  - type: pserv
+    name: service-citas
+    env: docker
+    dockerContext: ./service_citas
+    dockerfilePath: ./service_citas/Dockerfile
+    envVars:
+      - key: PORT
+        value: "8003"
+      - key: DB_ENGINE
+        value: "django.db.backends.postgresql"
+      - key: DB_HOST
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: DB_PORT
+        sync: false
+
+  # Redis - Privado
+  - type: pserv
+    name: redis-service
+    env: docker
+    image: redis:alpine
+    envVars:
+      - key: PORT
+        value: "6379"
