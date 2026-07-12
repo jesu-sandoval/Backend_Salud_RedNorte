@@ -28,11 +28,15 @@ def buscar_candidatos_lista_espera(especialidad_id, sucursal_id, personal_id=Non
         Q(sucursal_id=sucursal_id) | Q(sucursal__isnull=True)
     )
 
+
+
     # Filtrar por medico preferido (si está especificado, debe coincidir)
     if personal_id:
         candidatos_base = candidatos_base.filter(
             Q(medico_preferido_id=personal_id) | Q(medico_preferido__isnull=True)
         )
+
+
 
     # Filtrar por rango horario
     if hora:
@@ -151,7 +155,6 @@ def procesar_asignacion_por_bloque(bloque, token: str):
         fecha_expiracion=timezone.now() + timezone.timedelta(hours=24),
         estado='pendiente'
     )
-    
     return cita
 
 @transaction.atomic

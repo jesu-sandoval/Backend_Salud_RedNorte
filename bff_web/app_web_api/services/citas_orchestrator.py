@@ -3,6 +3,9 @@ import httpx
 from ..cliente import citas_client
 
 async def procesar_atencion_clinica(cita_id, datos, token):
+   
+   
+   
     #guarda datos de cita y ficha
     #guarda datos en citas
     cita_res = await citas_client.atender_cita(
@@ -62,6 +65,8 @@ async def procesar_atencion_clinica(cita_id, datos, token):
     except Exception as e:
         return {"mensaje": "Cita guardada con errores en sincronización clinica", "error": str(e), "cita": cita_res}
 
+
+
     #envio automatico de correo con el resumen si la cita se completa con exito
     if datos.get("completar", True) and "error" not in cita_res:
         try:
@@ -76,11 +81,13 @@ async def procesar_atencion_clinica(cita_id, datos, token):
             sucursales = catalogos_data.get("sucursales", [])
             sucursal_obj = next((s for s in sucursales if s.get("id") == cita_res.get("sucursal")), {})
             sucursal_nombre = sucursal_obj.get("nombre", "Sede Principal")
-            
             procedimientos = catalogos_data.get("procedimientos", [])
             proc_obj = next((p for p in procedimientos if p.get("id") == cita_res.get("procedimiento_tipo")), {})
             proc_nombre = proc_obj.get("nombre", "Consulta")
             
+
+
+
             especialidades = catalogos_data.get("especialidades", [])
             esp_obj = next((e for e in especialidades if e.get("id") == proc_obj.get("especialidad")), {})
             especialidad_nombre = esp_obj.get("nombre", "General")
@@ -100,6 +107,8 @@ async def procesar_atencion_clinica(cita_id, datos, token):
                         #si no se paso firma, la buscamos del perfil del medico
                         firma_digital = u_data.get("firma")
             
+
+
             #datos del paciente
             paciente_nombre = datos.get("nombre_contacto") or cita_res.get("nombre_contacto") or "Paciente"
             paciente_rut = datos.get("rut_contacto") or cita_res.get("rut_contacto") or ""

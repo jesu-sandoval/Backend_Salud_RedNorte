@@ -40,6 +40,7 @@ services:
       - service-auth
       - service-ficha
       - service-citas
+      - redis
 
   service-citas:
     build:
@@ -52,3 +53,9 @@ services:
       - ./service_citas:/app
     env_file:
       - ./service_citas/.env
+
+  redis:
+    image: redis:alpine
+    container_name: rednorte_redis
+    ports:
+      - "6379:6379"

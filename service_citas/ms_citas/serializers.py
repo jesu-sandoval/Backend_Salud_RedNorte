@@ -91,12 +91,10 @@ class ListaEsperaSerializer(serializers.ModelSerializer):
     class Meta:
         model = ListaEspera
         fields = '__all__'
-
 class OfertaListaEsperaSerializer(serializers.ModelSerializer):
     class Meta:
         model = OfertaListaEspera
         fields = '__all__'
-
 class PagoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pago

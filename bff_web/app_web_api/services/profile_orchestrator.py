@@ -8,15 +8,15 @@ async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
     ficha_task = ficha_client.get_ficha_data(usuario_id, token)
     citas_task = citas_client.get_citas_paciente(usuario_id, token)
 
-    #espera resultados
+
     #espera resultados
     user_data, ficha_data, citas_data = await asyncio.gather(auth_task, ficha_task, citas_task)
 
-    #revisa si hay error
+ 
+
+
     if not user_data:
         return {"error": "No se pudo obtener información del usuario"}
-
-    # Enriquecer citas del paciente con nombres legibles
     if isinstance(citas_data, list) and len(citas_data) > 0:
         try:
             catalogos_data = await citas_client.get_catalogos()
@@ -51,6 +51,9 @@ async def obtener_perfil_medico_completo(usuario_id: int, token: str = None):
                 c["procedimiento_nombre"] = procedimientos_map.get(c.get("procedimiento_tipo"), "Consulta Médica")
         except Exception as e:
             print(f"Error al enriquecer citas de paciente: {e}")
+
+
+
 
     #une datos para el front
     return {

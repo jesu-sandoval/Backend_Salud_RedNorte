@@ -16,7 +16,6 @@ async def get_ficha_data(usuario_id: int, token: str = None):
 async def crear_ficha(usuario_id: int):
     #crea ficha vacia
     return await call_service("POST", f"{FICHA_SERVICE_URL}ficha/", json={"usuario_id": usuario_id})
-
 async def actualizar_ficha_enfermedades(usuario_id: int, nuevas_enfermedades: list, token: str):
     #busca y actualiza ficha
     headers = {"Authorization": token} if token else {}

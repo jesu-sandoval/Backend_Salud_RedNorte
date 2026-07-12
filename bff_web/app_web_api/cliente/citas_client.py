@@ -4,6 +4,8 @@ import httpx
 from dotenv import load_dotenv
 from .utils import extract_results, call_service
 
+
+
 load_dotenv()
 CITAS_SERVICE_URL = os.getenv("CITAS_SERVICE_URL")
 DEFAULT_TIMEOUT = float(os.getenv("DEFAULT_TIMEOUT", 20.0))
@@ -15,6 +17,10 @@ async def get_citas_paciente(paciente_id: int, token: str = None):
     headers = {"Authorization": token} if token else {}
     res = await call_service("GET", url, headers=headers, timeout=LIST_TIMEOUT)
     return extract_results(res) if isinstance(res, list) or "error" not in res else []
+
+
+
+
 
 async def get_agenda_medico(medico_id: int, token: str = None):
     #busca agenda de medico
@@ -77,11 +83,15 @@ async def atender_cita(cita_id: int, observaciones: str, receta: list, token: st
     payload = {"observaciones_medicas": observaciones, "receta_digital": receta, "completar": completar}
     return await call_service("PATCH", f"{CITAS_SERVICE_URL}citas/{cita_id}/guardar_detalle/", json=payload, headers=headers)
 
+
 async def get_todas_las_citas(token: str = None):
     #obtiene todas las citas del microservicio
     headers = {"Authorization": token} if token else {}
     url = f"{CITAS_SERVICE_URL}citas/"
     return await call_service("GET", url, headers=headers, timeout=LIST_TIMEOUT)
+
+
+
 
 async def crear_bloque_atencion(datos_bloque: dict, token: str = None):
     #crear bloque de atencion manual
