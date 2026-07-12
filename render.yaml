@@ -95,8 +95,9 @@ services:
   # Redis - Privado
   - type: pserv
     name: redis-service
-    env: docker
-    image: redis:alpine
+    env: image
+    image:
+      url: redis:alpine
     envVars:
       - key: PORT
         value: "6379"
