@@ -1,103 +1,44 @@
 services:
-  # BFF (Backend For Frontend) - Público (Web Service)
+  # Monolito Backend (Todos los servicios en 1) - Web Service Gratuito
   - type: web
-    name: bff-web
+    name: rednorte-backend
     env: docker
-    dockerContext: ./bff_web
-    dockerfilePath: ./bff_web/Dockerfile
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: free
     envVars:
-      - key: PORT
-        value: "8000"
+      # URLs Internas (ahora usan localhost ya que viven en el mismo contenedor)
       - key: AUTH_SERVICE_URL
-        value: "http://service-auth:8001/api/auth/"
+        value: "http://127.0.0.1:8001/api/auth/"
       - key: FICHA_SERVICE_URL
-        value: "http://service-ficha:8002/api/ficha/"
+        value: "http://127.0.0.1:8002/api/ficha/"
       - key: CITAS_SERVICE_URL
-        value: "http://service-citas:8003/api/citas/"
+        value: "http://127.0.0.1:8003/api/citas/"
+      
+      # Conexión Redis (local)
       - key: REDIS_HOST
-        value: "redis-service"
+        value: "127.0.0.1"
       - key: REDIS_PORT
         value: "6379"
-      # Variables que deberás llenar en el Dashboard de Render:
+      
+      # Base de Datos (Compartida por todos los microservicios)
+      - key: DB_ENGINE
+        value: "django.db.backends.postgresql"
+      - key: DB_HOST
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: DB_PORT
+        sync: false
+        
+      # Supabase y Resend (Llenar en Render)
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: RESEND_API_KEY
         sync: false
-
-  # Servicio de Autenticación - Privado
-  - type: pserv
-    name: service-auth
-    env: docker
-    dockerContext: ./service_auth
-    dockerfilePath: ./service_auth/Dockerfile
-    envVars:
-      - key: PORT
-        value: "8001"
-      - key: DB_ENGINE
-        value: "django.db.backends.postgresql"
-      - key: DB_HOST
-        sync: false
-      - key: DB_NAME
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASS
-        sync: false
-      - key: DB_PORT
-        sync: false
-
-  # Servicio de Ficha - Privado
-  - type: pserv
-    name: service-ficha
-    env: docker
-    dockerContext: ./service_ficha
-    dockerfilePath: ./service_ficha/Dockerfile
-    envVars:
-      - key: PORT
-        value: "8002"
-      - key: DB_ENGINE
-        value: "django.db.backends.postgresql"
-      - key: DB_HOST
-        sync: false
-      - key: DB_NAME
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASS
-        sync: false
-      - key: DB_PORT
-        sync: false
-
-  # Servicio de Citas - Privado
-  - type: pserv
-    name: service-citas
-    env: docker
-    dockerContext: ./service_citas
-    dockerfilePath: ./service_citas/Dockerfile
-    envVars:
-      - key: PORT
-        value: "8003"
-      - key: DB_ENGINE
-        value: "django.db.backends.postgresql"
-      - key: DB_HOST
-        sync: false
-      - key: DB_NAME
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASS
-        sync: false
-      - key: DB_PORT
-        sync: false
-
-  # Redis - Privado
-  - type: pserv
-    name: redis-service
-    env: image
-    image:
-      url: redis:alpine
-    envVars:
-      - key: PORT
-        value: "6379"
