@@ -34,3 +34,5 @@ pydantic_core==2.46.3
 referencing==0.37.0
 requests==2.33.1
 rpds-py==0.30.0
+redis==5.0.1
+resend==2.4.0

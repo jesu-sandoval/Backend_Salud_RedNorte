@@ -41,15 +41,17 @@ class CitasAPITests(APITestCase):
         
 
     def test_create_cita(self):
-        # Prueba la reserva de una nueva cita médica mediante POST
+        #fechafutura
+        fecha_futura = (datetime.date.today() + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
         data = {
             "sucursal": self.sucursal.id,
             "personal": self.medico.id,
             "paciente_id": 5,
             "procedimiento_tipo": self.tipo_proc.id,
-            "fecha_cita": "2026-06-01",
+            "fecha_cita": fecha_futura,
             "hora_cita": "11:00:00",
             "estado": "reservada"
         }
         response = self.client.post('/api/citas/citas/', data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
